@@ -4,14 +4,19 @@
 
 ## 安装和试用
 
-依赖本机游戏目录中的 BepInEx 5 和 [CUCoreLib](https://github.com/jimmyking9999999/CUCoreLib)。使用 .NET SDK 构建。如项目没有放在游戏的 `mods` 下，传入 `-p:GameRoot="<游戏根目录>"`。也可用 `-p:CUCoreLibPath="<DLL 路径>"` 指定 CUCoreLib 文件。
+依赖 BepInEx 5 和 [CUCoreLib](https://github.com/jimmyking9999999/CUCoreLib)。本地脚本使用 PowerShell 7 和 .NET SDK。项目位于游戏的 `mods` 之外时，给脚本传入 `-GameRoot "<游戏根目录>"`。
 
 ```powershell
-dotnet build -c Debug
-dotnet build -c Release
+# 构建测试版、运行测试并安装
+pwsh -File ./scripts/Install.ps1 -Build -Configuration Debug
+
+# 运行测试并生成发布包与 SHA-256 校验文件
+pwsh -File ./scripts/Release.ps1
 ```
 
-把所需构建输出里 `InventoryRuleSorter.dll` 和随附的 `resourcepacks` 目录一并复制到游戏的 `BepInEx/plugins/InventoryRuleSorter/`，重启后生效。默认 Debug 含测试终端，在背包按住 **Shift** 并点击 **Sort** 即可打开，查看原版与 CCL 注册物品按当前配置排列的顺序。默认 Release 在编译时排除终端及快捷入口。规则逐条保存在插件 DLL 同级的 `rules/` 目录。材质路径和裁切格式见[材质包规范](<assets/MATERIAL-PACK-STRUCTURE.md>)。
+也可单独运行 [构建脚本](<scripts/Build.ps1>) 生成 `dist/<配置>/InventoryRuleSorter/`。[安装脚本](<scripts/Install.ps1>) 会保留已有的 `rules/`，包括空目录。手动安装时，将发布包里的整个 `InventoryRuleSorter` 文件夹放到 `BepInEx/plugins/` 下。
+
+Debug 版支持按住 **Shift** 点击背包的 **Sort**，查看按当前规则排序的物品。Release 版的 **Sort** 直接打开设置。材质格式见[材质包规范](<docs/MATERIAL-PACK-STRUCTURE.md>)。
 
 可按以下步骤验收。
 
@@ -32,9 +37,9 @@ dotnet build -c Release
 }
 ```
 
-`name` 可自由命名。`kind` 决定比较方式，使用 [RuleKind](<src/Core/SortProfile.cs#L9>) 中的名称。`descending` 控制升序或降序。`orderedValues` 可省略，用于指定文本值的优先顺序。来源模组的值可以使用 CUCoreLib 提供的来源 ID。
+`name` 可自由命名。`kind` 决定比较方式，使用 [RuleKind](<src/InventoryRuleSorter/Core/SortProfile.cs#L9>) 中的名称。`descending` 控制升序或降序。`orderedValues` 可省略，用于指定文本值的优先顺序。来源模组的值可以使用 CUCoreLib 提供的来源 ID。
 
-设置页保存时按当前优先级重写文件，并把上一组保存在同级的 `rules.bak/`。首次启动会在 `rules/` 中生成当前规则。已有旧版单文件配置时，首次启动会迁移其中的规则并保留旧文件。
+源码提供五个默认规则，位于项目的 [rules 目录](<rules/>)，构建时随包放到 DLL 同级。插件启动时只从安装目录的 `rules/` 读取规则。目录缺失或为空时保留物品原顺序。设置页保存时按当前优先级重写规则文件，并把上一组文件放到同级的 `rules.bak/`。
 
 ## 给其他 Mod 的接口
 
@@ -59,4 +64,4 @@ var customOrder = InventorySortApi.Sort(myRows, row => row.SortMetadata, local);
 
 ## 规则移植
 
-本项目参考本地 InventoryBogoSorter 的优先级序列、反转和稳定比较机制。名称、ID、来源、耐久和数量分别有对应规则。类别和装备位置使用游戏自带的 `category`、`wearSlotId`。内置值包含 `medical`、`custom`、`hat`、`outertorso` 等。来源取自 CUCoreLib 的物品归属和 BepInEx 的显示名，并留出稳定来源 ID 供跨语言配置。缺少的元数据按规则的缺失值处理。Minecraft 特有的矿辞和 NBT 无对应游戏数据。数量适用于调用方提供的堆栈或分组元数据。
+本项目参考本地 InventoryBogoSorter 的优先级序列、反转和稳定比较机制。名称、ID、来源、耐久和数量分别有对应规则。类别和装备位置使用游戏自带的 `category`、`wearSlotId`。随包规则包含 `medical`、`custom`、`hat`、`outertorso` 等。来源取自 CUCoreLib 的物品归属和 BepInEx 的显示名，并留出稳定来源 ID 供跨语言配置。缺少的元数据按规则的缺失值处理。Minecraft 特有的矿辞和 NBT 无对应游戏数据。数量适用于调用方提供的堆栈或分组元数据。

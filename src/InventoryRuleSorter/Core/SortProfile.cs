@@ -121,15 +121,11 @@ namespace InventoryRuleSorter
             Rules = copy.AsReadOnly();
         }
 
-        /// <summary>Gets the built-in profile, starting with category, equipment slot, and source mod.</summary>
-        public static SortProfile Default { get; } = new SortProfile(new[]
-        {
-            new SortRule(RuleKind.Category, orderedValues: new[] { "container", "custom", "drug", "food", "medical", "tool", "trash", "unobtainable", "utility", "water" }),
-            new SortRule(RuleKind.EquipmentSlot, orderedValues: new[] { "arms", "back", "balaclava", "bandolier", "belt", "blindfold", "eyes", "feet", "hands", "hat", "knees", "mouth", "neck", "outertorso", "thigh", "thighback", "torso", "torsofront", "wraps" }),
-            new SortRule(RuleKind.ModName),
-            new SortRule(RuleKind.Name),
-            new SortRule(RuleKind.Id)
-        });
+        /// <summary>Gets a profile that preserves input order.</summary>
+        public static SortProfile Empty { get; } = new SortProfile(Array.Empty<SortRule>());
+
+        /// <summary>Gets the initial profile before loading any rule files.</summary>
+        public static SortProfile Default => Empty;
 
         /// <summary>Gets the rule snapshot from highest to lowest priority.</summary>
         public IReadOnlyList<SortRule> Rules { get; }

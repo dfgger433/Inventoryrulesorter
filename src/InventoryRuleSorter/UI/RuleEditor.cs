@@ -121,7 +121,6 @@ internal sealed class RuleEditor : IDisposable
         DrawRules(new Rect(14, 75, 372, 371));
         DrawDetails(new Rect(398, 75, 416, 371));
         EditorTheme.Fill(new Rect(15, 456, Width - 30, 1), theme.Edge);
-        if (theme.Click(new Rect(16, 468, 144, 25), T("Restore defaults", "恢复默认规则"))) ResetDraft(SortProfile.Default);
         if (error != null) GUI.Label(new Rect(169, 464, 380, 34), error, theme.Error);
         else if (!string.IsNullOrEmpty(GUI.tooltip))
             GUI.Label(new Rect(169, 464, 380, 34), GUI.tooltip, theme.FooterHint);
@@ -148,8 +147,7 @@ internal sealed class RuleEditor : IDisposable
             for (int i = 0; i < available.Length; i++)
             {
                 if (!theme.Click(new Rect(2, i * RowHeight + 2, 329, 28), "+  " + RuleName(available[i]))) continue;
-                var defaultRule = SortProfile.Default.Rules.FirstOrDefault(rule => rule.Kind == available[i]);
-                rules.Add(defaultRule ?? new SortRule(available[i]));
+                rules.Add(new SortRule(available[i], false, null, RuleName(available[i])));
                 SelectRule(rules.Count - 1);
                 ruleScroll.y = (rules.Count - 1) * RowHeight;
                 showRules = false;
@@ -204,10 +202,9 @@ internal sealed class RuleEditor : IDisposable
         }
 
         GUI.Label(new Rect(411, 149, 267, 24), T("Custom value order", "自定义值顺序"), theme.Heading);
-        if (theme.Click(new Rect(680, 148, 118, 25), T("Use default", "使用默认")))
+        if (theme.Click(new Rect(680, 148, 118, 25), T("Clear ranking", "清空顺序")))
         {
-            var defaultRule = SortProfile.Default.Rules.FirstOrDefault(value => value.Kind == rule.Kind);
-            rules[selection] = new SortRule(rule.Kind, rule.Descending, defaultRule?.OrderedValues, rule.DisplayName);
+            rules[selection] = new SortRule(rule.Kind, rule.Descending, null, rule.DisplayName);
             valueScroll = Vector2.zero;
             return;
         }

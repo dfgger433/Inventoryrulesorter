@@ -9,25 +9,13 @@ namespace InventoryRuleSorter;
 
 internal static class ProfileStore
 {
-    private const int LegacySchema = 1;
-
-    internal static SortProfile LoadOrCreate(string directory, string legacyPath)
+    internal static SortProfile Load(string directory)
     {
         lock (typeof(ProfileStore))
-        {
-            // Recover the last profile if the game stopped during a directory swap.
-            string backup = directory + ".bak";
-            if (!Directory.Exists(directory) && Directory.Exists(backup))
-                Directory.Move(backup, directory);
-
-            if (Directory.Exists(directory)) return Load(directory);
-            var profile = File.Exists(legacyPath) ? LoadLegacy(legacyPath) : SortProfile.Default;
-            Save(directory, profile);
-            return Load(directory);
-        }
+            return Directory.Exists(directory) ? ReadRules(directory) : SortProfile.Empty;
     }
 
-    private static SortProfile Load(string directory)
+    private static SortProfile ReadRules(string directory)
     {
         var rules = new List<SortRule>();
         foreach (string path in Directory.EnumerateFiles(directory, "*.json").OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
@@ -41,21 +29,6 @@ internal static class ProfileStore
             {
                 throw new InvalidDataException($"Invalid sort rule '{path}': {error.Message}", error);
             }
-        }
-        return new SortProfile(rules);
-    }
-
-    private static SortProfile LoadLegacy(string path)
-    {
-        var document = JsonConvert.DeserializeObject<LegacyDocument>(File.ReadAllText(path));
-        if (document?.Version != LegacySchema || document.Rules == null)
-            throw new InvalidDataException($"Unsupported or missing rule profile schema in '{path}'.");
-
-        var rules = new List<SortRule>();
-        foreach (var rule in document.Rules)
-        {
-            if (string.Equals(rule?.Kind, "VanillaFirst", StringComparison.OrdinalIgnoreCase)) continue;
-            rules.Add(ParseRule(rule));
         }
         return new SortProfile(rules);
     }
@@ -116,14 +89,6 @@ internal static class ProfileStore
                 if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
             }
         }
-    }
-
-    private sealed class LegacyDocument
-    {
-        [JsonProperty("version")]
-        public int Version { get; set; }
-        [JsonProperty("rules")]
-        public RuleDocument?[]? Rules { get; set; }
     }
 
     private sealed class RuleDocument

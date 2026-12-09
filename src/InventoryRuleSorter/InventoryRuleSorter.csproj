@@ -7,7 +7,7 @@
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <GameRoot Condition="'$(GameRoot)' == ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '..', '..'))</GameRoot>
+    <GameRoot Condition="'$(GameRoot)' == ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '..', '..', '..', '..'))</GameRoot>
     <ManagedDir>$(GameRoot)/CasualtiesUnknown_Data/Managed</ManagedDir>
     <BepInExDir>$(GameRoot)/BepInEx</BepInExDir>
     <CUCoreLibPath Condition="'$(CUCoreLibPath)' == ''">$(BepInExDir)/plugins/CUCoreLib.dll</CUCoreLibPath>
@@ -15,12 +15,15 @@
     <DefineConstants Condition="'$(IncludeSortPreview)' == 'true'">$(DefineConstants);INCLUDE_SORT_PREVIEW</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="src/**/*.cs" Exclude="src/Preview/**/*.cs" />
-    <Compile Include="src/Preview/**/*.cs" Condition="'$(IncludeSortPreview)' == 'true'" />
+    <Compile Include="**/*.cs" Exclude="Preview/**/*.cs;$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
+    <Compile Include="Preview/**/*.cs" Condition="'$(IncludeSortPreview)' == 'true'" />
     <Reference Include="$(BepInExDir)/core/BepInEx.dll;$(BepInExDir)/core/0Harmony.dll;$(CUCoreLibPath)" Private="false" />
     <Reference Include="$(ManagedDir)/Assembly-CSharp.dll;$(ManagedDir)/Newtonsoft.Json.dll;$(ManagedDir)/UnityEngine.dll;$(ManagedDir)/UnityEngine.CoreModule.dll;$(ManagedDir)/UnityEngine.Physics2DModule.dll;$(ManagedDir)/UnityEngine.IMGUIModule.dll;$(ManagedDir)/UnityEngine.ImageConversionModule.dll;$(ManagedDir)/UnityEngine.InputLegacyModule.dll;$(ManagedDir)/UnityEngine.TextRenderingModule.dll;$(ManagedDir)/UnityEngine.UIModule.dll;$(ManagedDir)/UnityEngine.UI.dll;$(ManagedDir)/UnityEngine.UIElementsModule.dll;$(ManagedDir)/Unity.TextMeshPro.dll" Private="false" />
-    <Content Include="assets/**/*;resourcepacks/**/*" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="src/Preview/ThirdParty/*" Link="preview-licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="'$(IncludeSortPreview)' == 'true'" />
+    <Content Include="../../resourcepacks/**/*" Link="resourcepacks/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../rules/*.json" Link="rules/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../docs/**/*" Link="docs/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Preview/ThirdParty/*" Link="preview-licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="'$(IncludeSortPreview)' == 'true'" />
   </ItemGroup>
   <Target Name="CheckGameReferences" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(ManagedDir)/Assembly-CSharp.dll')" Text="Game assemblies missing. Set -p:GameRoot=..." />

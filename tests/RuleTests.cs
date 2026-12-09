@@ -33,7 +33,7 @@ public sealed class RuleTests
         CollectionAssert.AreEqual(input, InventorySortApi.Sort(input, categoryOnly).ToArray());
         CollectionAssert.AreEqual(input, InventorySortApi.Sort(input, new SortProfile(Array.Empty<SortRule>())).ToArray());
         CollectionAssert.AreEqual(new[] { earlierCategoryMod, native, sameCategoryMod },
-            InventorySortApi.Sort(input, SortProfile.Default).ToArray());
+            InventorySortApi.Sort(input, ProfileStore.Load(Path.Combine(AppContext.BaseDirectory, "rules"))).ToArray());
     }
 
     [TestMethod]
@@ -67,7 +67,7 @@ public sealed class RuleTests
     [TestMethod]
     public void RuleFilesRoundTripInFilenameOrderAndKeepPreviousSet()
     {
-        WithRuleDirectory((directory, legacy) =>
+        WithRuleDirectory(directory =>
         {
             var profile = new SortProfile(new[] {
                 new SortRule(RuleKind.EquipmentSlot, true, new[] { "hat", "outertorso" }),
@@ -79,14 +79,14 @@ public sealed class RuleTests
             string categories = Path.Combine(directory, "0002.json");
             File.Move(slots, Path.Combine(directory, "0003-equipmentslot.json"));
             File.WriteAllText(categories, "{\"kind\":\"Category\",\"orderedValues\":[\"medical\",\"tool\"]}");
-            var updated = ProfileStore.LoadOrCreate(directory, legacy);
+            var updated = ProfileStore.Load(directory);
             CollectionAssert.AreEqual(new[] { RuleKind.Category, RuleKind.EquipmentSlot }, updated.Rules.Select(x => x.Kind).ToArray());
             CollectionAssert.AreEqual(new[] { "medical", "tool" }, updated.Rules[0].OrderedValues.ToArray());
             Assert.IsTrue(updated.Rules[1].Descending);
             CollectionAssert.AreEqual(new[] { "hat", "outertorso" }, updated.Rules[1].OrderedValues.ToArray());
 
             ProfileStore.Save(directory, new SortProfile(Array.Empty<SortRule>()));
-            Assert.AreEqual(0, ProfileStore.LoadOrCreate(directory, legacy).Rules.Count);
+            Assert.AreEqual(0, ProfileStore.Load(directory).Rules.Count);
             Assert.AreEqual(2, Directory.GetFiles(directory + ".bak", "*.json").Length);
         });
     }
@@ -94,14 +94,14 @@ public sealed class RuleTests
     [TestMethod]
     public void RuleNameUsesJsonThenFilenameAndSurvivesSave()
     {
-        WithRuleDirectory((directory, legacy) =>
+        WithRuleDirectory(directory =>
         {
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, "0001-name.json"), "{\"name\":\"医疗用品优先\",\"kind\":\"Category\",\"orderedValues\":[\"medical\"]}");
             File.WriteAllText(Path.Combine(directory, "0002-equipment.json"), "{\"kind\":\"EquipmentSlot\"}");
             File.WriteAllText(Path.Combine(directory, "0003-weight.json"), "{\"name\":\"  \",\"kind\":\"Weight\"}");
 
-            var profile = ProfileStore.LoadOrCreate(directory, legacy);
+            var profile = ProfileStore.Load(directory);
             Assert.AreEqual(RuleKind.Category, profile.Rules[0].Kind);
             CollectionAssert.AreEqual(new[] { "医疗用品优先", "0002-equipment", "0003-weight" },
                 profile.Rules.Select(rule => rule.DisplayName).ToArray());
@@ -111,54 +111,61 @@ public sealed class RuleTests
             ProfileStore.Save(directory, profile);
             CollectionAssert.AreEquivalent(new[] { "0001.json", "0002.json", "0003.json" },
                 Directory.GetFiles(directory).Select(Path.GetFileName).ToArray());
-            var reloaded = ProfileStore.LoadOrCreate(directory, legacy);
+            var reloaded = ProfileStore.Load(directory);
             CollectionAssert.AreEqual(profile.Rules.Select(rule => rule.DisplayName).ToArray(),
                 reloaded.Rules.Select(rule => rule.DisplayName).ToArray());
         });
     }
 
     [TestMethod]
-    public void MissingRuleDirectorySeedsDefaultsAndRecoversAnInterruptedSave()
+    public void MissingOrEmptyDirectoryHasNoRulesAndCreatesNoFiles()
     {
-        WithRuleDirectory((directory, legacy) =>
+        WithRuleDirectory(directory =>
         {
-            Assert.AreEqual(SortProfile.Default.Rules.Count, ProfileStore.LoadOrCreate(directory, legacy).Rules.Count);
-            Directory.Move(directory, directory + ".bak");
-            Assert.AreEqual(SortProfile.Default.Rules.Count, ProfileStore.LoadOrCreate(directory, legacy).Rules.Count);
-            Assert.IsTrue(Directory.Exists(directory));
+            Assert.AreEqual(0, SortProfile.Default.Rules.Count);
+            Assert.AreEqual(0, ProfileStore.Load(directory).Rules.Count);
+            Assert.IsFalse(Directory.Exists(directory));
+            Directory.CreateDirectory(directory + ".bak");
+            File.WriteAllText(Path.Combine(directory + ".bak", "0001.json"), "{\"kind\":\"Category\"}");
+            Assert.AreEqual(0, ProfileStore.Load(directory).Rules.Count);
+            Assert.IsFalse(Directory.Exists(directory));
+            Directory.CreateDirectory(directory);
+            Assert.AreEqual(0, ProfileStore.Load(directory).Rules.Count);
+            Assert.AreEqual(0, Directory.GetFiles(directory).Length);
         });
     }
 
     [TestMethod]
-    public void LegacyRulesMigrateOnceAndSkipStandaloneVanillaRule()
+    public void PackagedRulesLoadInPriorityOrder()
     {
-        WithRuleDirectory((directory, legacy) =>
-        {
-            const string input = "{\"version\":1,\"rules\":[{\"kind\":\"VanillaFirst\"},{\"kind\":\"EquipmentSlot\",\"descending\":true,\"orderedValues\":[\"hat\",\"outertorso\"]},{\"kind\":\"ModName\"}]}";
-            File.WriteAllText(legacy, input);
-            var profile = ProfileStore.LoadOrCreate(directory, legacy);
-            CollectionAssert.AreEqual(new[] { RuleKind.EquipmentSlot, RuleKind.ModName }, profile.Rules.Select(x => x.Kind).ToArray());
-            Assert.IsTrue(profile.Rules[0].Descending);
-            CollectionAssert.AreEqual(new[] { "hat", "outertorso" }, profile.Rules[0].OrderedValues.ToArray());
-            Assert.AreEqual(input, File.ReadAllText(legacy));
-            Assert.AreEqual(2, Directory.GetFiles(directory, "*.json").Length);
+        var profile = ProfileStore.Load(Path.Combine(AppContext.BaseDirectory, "rules"));
+        CollectionAssert.AreEqual(new[] { RuleKind.Category, RuleKind.EquipmentSlot, RuleKind.ModName, RuleKind.Name, RuleKind.Id },
+            profile.Rules.Select(rule => rule.Kind).ToArray());
+        CollectionAssert.Contains(profile.Rules[0].OrderedValues.ToArray(), "medical");
+        CollectionAssert.Contains(profile.Rules[1].OrderedValues.ToArray(), "outertorso");
+        Assert.IsTrue(profile.Rules.All(rule => !string.IsNullOrWhiteSpace(rule.DisplayName)));
+    }
 
-            File.WriteAllText(legacy, "{\"version\":9,\"rules\":[]}");
-            Assert.AreEqual(2, ProfileStore.LoadOrCreate(directory, legacy).Rules.Count);
-            string invalid = Path.Combine(directory, "0003-invalid.json");
+    [TestMethod]
+    public void InvalidRuleReportsItsPath()
+    {
+        WithRuleDirectory(directory =>
+        {
+            Directory.CreateDirectory(directory);
+            string invalid = Path.Combine(directory, "0001.json");
             File.WriteAllText(invalid, "{\"kind\":\"Unknown\"}");
-            var error = Assert.ThrowsExactly<InvalidDataException>(() => ProfileStore.LoadOrCreate(directory, legacy));
+            var error = Assert.ThrowsExactly<InvalidDataException>(() => ProfileStore.Load(directory));
             StringAssert.Contains(error.Message, invalid);
         });
     }
 
-    private static void WithRuleDirectory(Action<string, string> test)
+    private static void WithRuleDirectory(Action<string> test)
     {
         string root = Path.Combine(AppContext.BaseDirectory, "irs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
-            test(Path.Combine(root, "rules"), Path.Combine(root, "legacy.json"));
+            test(Path.Combine(root, "rules"));
         }
         finally
         {

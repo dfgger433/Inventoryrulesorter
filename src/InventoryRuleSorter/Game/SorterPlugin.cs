@@ -18,15 +18,14 @@ internal sealed partial class SorterPlugin : BaseUnityPlugin
     private void Awake()
     {
         rulesDirectory = Path.Combine(Path.GetDirectoryName(Info.Location)!, "rules");
-        string legacyPath = Path.Combine(Paths.ConfigPath, Guid + ".json");
         try
         {
-            InventorySortApi.SetCurrentProfile(ProfileStore.LoadOrCreate(rulesDirectory, legacyPath));
+            InventorySortApi.SetCurrentProfile(ProfileStore.Load(rulesDirectory));
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
             error is Newtonsoft.Json.JsonException || error is ArgumentException || error is InvalidDataException)
         {
-            Logger.LogWarning($"Could not load sort rules from {rulesDirectory}. Using defaults. {error.Message}");
+            Logger.LogWarning($"Could not load sort rules from {rulesDirectory}. Keeping the input order. {error.Message}");
         }
 
         harmony = new Harmony(Guid);
