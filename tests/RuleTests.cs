@@ -264,6 +264,41 @@ public sealed class RuleTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void LiquidContentsGroupsPureLiquidsAcrossItemIdsAndKeepsStateOrder(bool descending)
+    {
+        var jug = Container("jug", 100, ("water", 75));
+        var flask = Container("flask", 20, ("WATER", 5));
+        var juice = Container("bottle", 20, ("juice", 10));
+        var amber = Container("jar", 20, ("amber", 1));
+        var resin = Container("vial", 20, ("Resin", 2));
+        var empty = Container("empty", 20);
+        var missing = Item("missing", null, null);
+        var input = new[] { missing, resin, jug, empty, juice, amber, flask };
+        var profile = new SortProfile(new[] { new SortRule(RuleKind.LiquidContents, descending) });
+
+        var expected = descending ? new[] { juice, jug, flask, resin, amber, empty, missing }
+                                  : new[] { jug, flask, juice, amber, resin, empty, missing };
+        CollectionAssert.AreEqual(expected, InventorySortApi.Sort(input, profile).ToArray());
+    }
+
+    [TestMethod]
+    public void LiquidContentsComparesAllMixtureQualitiesThenComponentsAndLeavesTiesToNextRule()
+    {
+        var jug = Container("jug", 500, ("water", 10), ("alcohol", 200), ("juice", 0));
+        var flask = Container("flask", 10, ("ALCOHOL", 1), ("WATER", 5), ("juice", -1));
+        var tinted = Container("tinted", 30, ("water", 5), ("ink", 1), ("alcohol", 2));
+        var pure = Container("pure", 20, ("tincture", 1));
+        var input = new[] { pure, jug, tinted, flask };
+        var ascending = new SortProfile(new[] { new SortRule(RuleKind.LiquidContents) });
+        var descendingThenId = new SortProfile(new[] { new SortRule(RuleKind.LiquidContents, true), new SortRule(RuleKind.Id) });
+
+        CollectionAssert.AreEqual(new[] { tinted, jug, flask, pure }, InventorySortApi.Sort(input, ascending).ToArray());
+        CollectionAssert.AreEqual(new[] { pure, flask, jug, tinted }, InventorySortApi.Sort(input, descendingThenId).ToArray());
+    }
+
+    [TestMethod]
     [DataRow("{\"kind\":\"Group\"}")]
     [DataRow("{\"kind\":\"Group\",\"groups\":[{\"name\":\"Broken\",\"match\":{\"Typo\":[\"value\"]}}]}")]
     [DataRow("{\"kind\":\"Group\",\"groups\":[{\"name\":\"Broken\",\"match\":{\"Id\":[1]}}]}")]
@@ -305,6 +340,18 @@ public sealed class RuleTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    private static ItemInfo Container(string id, double capacity, params (string Id, double Amount)[] contents) =>
+        Item(id, null, null).WithRuntimeState(liquidCapacity: capacity,
+            liquidContents: contents.Select(part => new KeyValuePair<string, double>(part.Id, part.Amount)))
+            .WithLiquidQualities(liquid => liquid.ToLowerInvariant() switch {
+                "water" => new[] { "Solvent", "drink" },
+                "juice" => new[] { "drink", "vitamin" },
+                "alcohol" => new[] { "flammable", "solvent" },
+                "tincture" => new[] { "solvent", "drink", "flammable" },
+                "resin" => Array.Empty<string>(),
+                _ => null,
+            });
 
     private static ItemInfo Item(string id, string? category, string? slot, bool native = false) =>
         new(id, id, native ? "Casualties: Unknown" : "Example Mod", native, category, slot);
