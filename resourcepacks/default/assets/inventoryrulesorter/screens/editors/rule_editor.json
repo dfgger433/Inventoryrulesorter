@@ -1,0 +1,104 @@
+{
+  "images": {
+    "panel": {
+      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
+      "srcRect": [
+        0,
+        0,
+        10,
+        10
+      ],
+      "border": 2
+    },
+    "well": {
+      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
+      "srcRect": [
+        10,
+        0,
+        18,
+        18
+      ],
+      "border": 2
+    },
+    "header": {
+      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
+      "srcRect": [
+        28,
+        0,
+        10,
+        10
+      ],
+      "border": 2
+    },
+    "button": {
+      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
+      "srcRect": [
+        38,
+        0,
+        10,
+        10
+      ],
+      "border": 2
+    },
+    "buttonHover": {
+      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
+      "srcRect": [
+        48,
+        0,
+        10,
+        10
+      ],
+      "border": 2
+    },
+    "buttonPressed": {
+      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
+      "srcRect": [
+        58,
+        0,
+        10,
+        10
+      ],
+      "border": 2
+    },
+    "buttonDisabled": {
+      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
+      "srcRect": [
+        68,
+        0,
+        10,
+        10
+      ],
+      "border": 2
+    },
+    "selected": {
+      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
+      "srcRect": [
+        78,
+        0,
+        10,
+        10
+      ],
+      "border": 2
+    },
+    "primary": {
+      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
+      "srcRect": [
+        88,
+        0,
+        10,
+        10
+      ],
+      "border": 2
+    },
+    "sortIcon": {
+      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
+      "srcRect": [
+        98,
+        0,
+        14,
+        14
+      ],
+      "border": 0
+    }
+  }
+}

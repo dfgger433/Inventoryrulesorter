@@ -1,0 +1,17 @@
+Inventory Rule Sorter GUI textures
+
+The panel bevel and slot are adapted from the Applied Energistics 2 GUI
+texture in the local Modernity-GTNH-UI distribution.
+Source: https://github.com/ModernityGTNH/Modernity-GTNH-UI
+Original: assets/appliedenergistics2/textures/guis/terminal.png
+
+Credit: Modernity-GTNH-UI contributors and Applied Energistics 2.
+Copyright (c) 2020 Ridanisaurus Rid and (c) 2013-2020 AlgorithmX2 et al.
+License: Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported
+https://creativecommons.org/licenses/by-nc-sa/3.0/
+https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode
+
+The slot was cropped. The panel uses source bevel colors in a new nine-slice
+frame. The header, button states, and rule icon were drawn for this editor
+and assembled in the same atlas. The atlas is distributed under CC BY-NC-SA
+3.0. This notice covers the artwork in this pack.

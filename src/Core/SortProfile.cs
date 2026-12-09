@@ -1,0 +1,126 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+
+namespace InventoryRuleSorter
+{
+    /// <summary>Identifies the metadata compared by a sorting rule.</summary>
+    public enum RuleKind
+    {
+        /// <summary>Places base-game items before other items in ascending order.</summary>
+        VanillaFirst = 0,
+
+        /// <summary>Compares the item category.</summary>
+        Category = 1,
+
+        /// <summary>Compares the equipment slot ID.</summary>
+        EquipmentSlot = 2,
+
+        /// <summary>Compares the source mod name or ID.</summary>
+        ModName = 3,
+
+        /// <summary>Compares the display name.</summary>
+        Name = 4,
+
+        /// <summary>Compares the game's item identifier.</summary>
+        Id = 5,
+
+        /// <summary>Compares item weight.</summary>
+        Weight = 6,
+
+        /// <summary>Compares item value.</summary>
+        Value = 7,
+
+        /// <summary>Compares item condition.</summary>
+        Condition = 8,
+
+        /// <summary>Compares the number of items in a stack or group.</summary>
+        Count = 9,
+
+        /// <summary>Compares the order provided by the item registry.</summary>
+        RegistryOrder = 10
+    }
+
+    /// <summary>An immutable comparison step in a sorting profile.</summary>
+    public sealed class SortRule
+    {
+        /// <summary>Creates a rule that compares the given metadata field.</summary>
+        /// <param name="kind">The metadata to compare.</param>
+        /// <param name="descending">Whether to reverse the order of items with known values.</param>
+        /// <param name="orderedValues">Optional explicit priorities for text fields. Unlisted values follow listed values.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a defined rule kind.</exception>
+        public SortRule(RuleKind kind, bool descending = false, IEnumerable<string>? orderedValues = null)
+        {
+            if (!Enum.IsDefined(typeof(RuleKind), kind))
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown inventory sort rule kind.");
+
+            Kind = kind;
+            Descending = descending;
+            var values = new List<string>();
+            ranks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            if (orderedValues != null)
+            {
+                foreach (string value in orderedValues)
+                {
+                    if (string.IsNullOrWhiteSpace(value)) continue;
+                    var key = value.Trim();
+                    if (ranks.TryAdd(key, values.Count)) values.Add(key);
+                }
+            }
+            OrderedValues = values.AsReadOnly();
+        }
+
+        private readonly Dictionary<string, int> ranks;
+
+        /// <summary>Explicit priorities, in ascending order.</summary>
+        public IReadOnlyList<string> OrderedValues { get; }
+
+        internal int Rank(string key) => ranks.TryGetValue(key, out int rank) ? rank : int.MaxValue;
+
+        /// <summary>Gets the metadata field this rule compares.</summary>
+        public RuleKind Kind { get; }
+
+        /// <summary>Gets whether this rule reverses the order of known values.</summary>
+        public bool Descending { get; }
+    }
+
+    /// <summary>An immutable sequence of rules in order of precedence.</summary>
+    public sealed class SortProfile
+    {
+        /// <summary>Creates a profile from a snapshot of the supplied rules.</summary>
+        /// <param name="rules">Rules from highest to lowest priority after the fixed vanilla-first rule.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="rules"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="rules"/> contains a null rule.</exception>
+        public SortProfile(IEnumerable<SortRule> rules)
+        {
+            if (rules is null)
+                throw new ArgumentNullException(nameof(rules));
+
+            var copy = new List<SortRule> { new SortRule(RuleKind.VanillaFirst) };
+            foreach (var rule in rules)
+            {
+                if (rule is null)
+                    throw new ArgumentException("A sorting profile cannot contain a null rule.", nameof(rules));
+
+                if (rule.Kind != RuleKind.VanillaFirst) copy.Add(rule);
+            }
+
+            Rules = copy.AsReadOnly();
+        }
+
+        /// <summary>Gets the built-in profile, starting with base-game items, category, and equipment slot.</summary>
+        public static SortProfile Default { get; } = new SortProfile(new[]
+        {
+            new SortRule(RuleKind.VanillaFirst),
+            new SortRule(RuleKind.Category, orderedValues: new[] { "container", "custom", "drug", "food", "medical", "tool", "trash", "unobtainable", "utility", "water" }),
+            new SortRule(RuleKind.EquipmentSlot, orderedValues: new[] { "arms", "back", "balaclava", "bandolier", "belt", "blindfold", "eyes", "feet", "hands", "hat", "knees", "mouth", "neck", "outertorso", "thigh", "thighback", "torso", "torsofront", "wraps" }),
+            new SortRule(RuleKind.ModName),
+            new SortRule(RuleKind.Name),
+            new SortRule(RuleKind.Id)
+        });
+
+        /// <summary>Gets the rule snapshot from highest to lowest priority.</summary>
+        public IReadOnlyList<SortRule> Rules { get; }
+    }
+}

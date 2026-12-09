@@ -1,0 +1,348 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace InventoryRuleSorter;
+
+/// <summary>Edits a private working copy of the shared sorting profile.</summary>
+internal sealed class RuleEditor : IDisposable
+{
+    private const float Width = 828f;
+    private const float Height = 504f;
+    private const float RowHeight = 34f;
+    private static readonly RuleKind[] Kinds = (RuleKind[])Enum.GetValues(typeof(RuleKind));
+    private static readonly StringComparer KeyComparer = StringComparer.OrdinalIgnoreCase;
+    private readonly EditorTheme theme;
+    private readonly Action<SortProfile> save;
+    private readonly Action<string>? warn;
+    private readonly List<SortRule> rules = new List<SortRule>();
+    private readonly Dictionary<RuleKind, List<Choice>> catalog = new Dictionary<RuleKind, List<Choice>>();
+    private Vector2 ruleScroll, valueScroll, choiceScroll;
+    private int selection;
+    private bool chinese;
+    private bool showRules;
+    private string? error;
+
+    internal RuleEditor(string pluginDirectory, Action<SortProfile> save, Action<string>? warn = null)
+    {
+        this.save = save ?? throw new ArgumentNullException(nameof(save));
+        this.warn = warn;
+        theme = new EditorTheme(pluginDirectory, warn);
+    }
+
+    internal bool IsOpen { get; private set; }
+
+    internal void Open(SortProfile profile, IEnumerable<ItemInfo> items, bool chinese = false, string packId = "modernity_dark")
+    {
+        if (IsOpen) return;
+        this.chinese = chinese;
+        ResetDraft(profile);
+        SetCatalog(items);
+        theme.Select(packId);
+        IsOpen = true;
+    }
+
+    internal void Close() => IsOpen = false;
+
+    internal void SetCatalog(IEnumerable<ItemInfo> items)
+    {
+        var categories = new Dictionary<string, Choice>(KeyComparer);
+        var slots = new Dictionary<string, Choice>(KeyComparer);
+        var mods = new Dictionary<string, Choice>(KeyComparer);
+        foreach (ItemInfo item in items)
+        {
+            AddChoice(categories, item.Category, item.Category);
+            AddChoice(slots, item.EquipmentSlot, item.EquipmentSlot);
+            string modKey = string.IsNullOrWhiteSpace(item.ModId) ? item.ModName : item.ModId;
+            AddChoice(mods, modKey, string.IsNullOrWhiteSpace(item.ModName) ? modKey : item.ModName);
+        }
+        catalog[RuleKind.Category] = OrderChoices(categories);
+        catalog[RuleKind.EquipmentSlot] = OrderChoices(slots);
+        catalog[RuleKind.ModName] = OrderChoices(mods);
+    }
+
+    internal void OnGUI()
+    {
+        if (!IsOpen) return;
+        Event evt = Event.current;
+        if (evt.type == EventType.KeyDown && evt.keyCode == KeyCode.Escape)
+        {
+            if (showRules) showRules = false;
+            else Close();
+            evt.Use();
+            return;
+        }
+
+        Matrix4x4 oldMatrix = GUI.matrix;
+        Color oldColor = GUI.color;
+        Color oldContent = GUI.contentColor;
+        Color oldBackground = GUI.backgroundColor;
+        bool oldEnabled = GUI.enabled;
+        int oldDepth = GUI.depth;
+        try
+        {
+            GUI.matrix = Matrix4x4.identity;
+            GUI.depth = -1000;
+            GUI.enabled = true;
+            GUI.color = GUI.contentColor = GUI.backgroundColor = Color.white;
+            theme.InitializeStyles(chinese);
+            EditorTheme.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0.035f, 0.04f, 0.065f, 0.72f));
+            float scale = Mathf.Min(1.5f, (Screen.width - 16f) / Width, (Screen.height - 16f) / Height);
+            if (scale <= 0f) return;
+            var origin = new Vector3(Mathf.Round((Screen.width - Width * scale) / 2f), Mathf.Round((Screen.height - Height * scale) / 2f), 0);
+            GUI.matrix = Matrix4x4.TRS(origin, Quaternion.identity, new Vector3(scale, scale, 1f));
+            DrawEditor();
+            if (evt.isMouse || evt.isKey || evt.type == EventType.ScrollWheel) evt.Use();
+        }
+        finally
+        {
+            GUI.matrix = oldMatrix;
+            GUI.color = oldColor;
+            GUI.contentColor = oldContent;
+            GUI.backgroundColor = oldBackground;
+            GUI.enabled = oldEnabled;
+            GUI.depth = oldDepth;
+        }
+    }
+
+    private void DrawEditor()
+    {
+        theme.Surface(new Rect(0, 0, Width, Height), "panel", theme.Panel);
+        theme.Surface(new Rect(12, 12, Width - 24, 52), "header", theme.Header);
+        theme.Surface(new Rect(22, 22, 28, 28), "sortIcon", theme.Accent);
+        GUI.Label(new Rect(60, 15, 680, 28), T("Inventory sort rules", "库存排序规则"), theme.Title);
+        GUI.Label(new Rect(60, 41, 680, 18), T("Rules run from top to bottom. Each later rule breaks ties.", "按从上到下的规则依次排序。相同的值由下一条规则比较。"), theme.HeaderHint);
+        if (theme.Click(new Rect(771, 23, 32, 28), "×")) { Close(); return; }
+
+        DrawRules(new Rect(14, 75, 372, 371));
+        DrawDetails(new Rect(398, 75, 416, 371));
+        EditorTheme.Fill(new Rect(15, 456, Width - 30, 1), theme.Edge);
+        if (theme.Click(new Rect(16, 468, 144, 25), T("Restore defaults", "恢复默认规则"))) ResetDraft(SortProfile.Default);
+        if (error != null) GUI.Label(new Rect(169, 464, 380, 34), error, theme.Error);
+        else if (!string.IsNullOrEmpty(GUI.tooltip))
+            GUI.Label(new Rect(169, 464, 380, 34), GUI.tooltip, theme.FooterHint);
+        if (theme.Click(new Rect(560, 468, 109, 25), T("Cancel", "取消"))) { Close(); return; }
+        if (theme.Click(new Rect(678, 468, 134, 25), T("Save changes", "保存规则"), primary: true)) Save();
+    }
+
+    private void DrawRules(Rect panel)
+    {
+        theme.Surface(panel, "well", theme.Well);
+        GUI.Label(new Rect(24, 83, 210, 24), showRules ? T("Add a rule", "添加规则") : T("Rule priority", "规则优先级"), theme.Heading);
+        if (theme.Click(new Rect(260, 82, 116, 27), showRules ? T("Back", "返回") : T("+ Add rule", "+ 添加规则")))
+        {
+            showRules = !showRules;
+            choiceScroll = Vector2.zero;
+        }
+        var view = new Rect(23, 118, 354, 317);
+        if (showRules)
+        {
+            var available = Kinds.Where(kind => !rules.Any(rule => rule.Kind == kind)).ToArray();
+            choiceScroll = BeginList(view, choiceScroll, available.Length);
+            if (available.Length == 0)
+                GUI.Label(new Rect(6, 6, 320, 36), T("Every available rule is enabled.", "所有可用规则均已启用。"), theme.Hint);
+            for (int i = 0; i < available.Length; i++)
+            {
+                if (!theme.Click(new Rect(2, i * RowHeight + 2, 329, 28), "+  " + RuleName(available[i]))) continue;
+                var defaultRule = SortProfile.Default.Rules.FirstOrDefault(rule => rule.Kind == available[i]);
+                rules.Add(defaultRule ?? new SortRule(available[i]));
+                SelectRule(rules.Count - 1);
+                ruleScroll.y = (rules.Count - 1) * RowHeight;
+                showRules = false;
+                break;
+            }
+            GUI.EndScrollView();
+            return;
+        }
+
+        ruleScroll = BeginList(view, ruleScroll, rules.Count);
+        if (rules.Count == 0)
+            GUI.Label(new Rect(6, 6, 308, 44), T("No active rules. Add a rule to change the inventory order.", "没有启用的规则。添加规则即可更改库存顺序。"), theme.Hint);
+        for (int i = 0; i < rules.Count; i++)
+        {
+            SortRule rule = rules[i];
+            float y = i * RowHeight + 2;
+            if (theme.Click(new Rect(2, y, 240, 28), $"{i + 1:00}   {RuleName(rule.Kind)}", selected: i == selection)) SelectRule(i);
+            if (theme.Click(new Rect(247, y, 26, 28), "↑", enabled: i > 1, tooltip: T("Raise priority", "提高优先级"))) { MoveRule(i, i - 1); break; }
+            if (theme.Click(new Rect(277, y, 26, 28), "↓", enabled: i > 0 && i + 1 < rules.Count, tooltip: T("Lower priority", "降低优先级"))) { MoveRule(i, i + 1); break; }
+            if (theme.Click(new Rect(307, y, 26, 28), "×", enabled: i > 0, tooltip: T("Remove rule", "移除规则")))
+            {
+                rules.RemoveAt(i);
+                SelectRule(selection > i ? selection - 1 : Math.Min(selection, rules.Count - 1));
+                break;
+            }
+        }
+        GUI.EndScrollView();
+    }
+
+    private void DrawDetails(Rect panel)
+    {
+        theme.Surface(panel, "well", theme.Well);
+        if (selection < 0 || selection >= rules.Count)
+        {
+            GUI.Label(new Rect(411, 86, 380, 28), T("Select a rule", "选择规则"), theme.Heading);
+            GUI.Label(new Rect(411, 119, 380, 48), T("You can change the direction and edit the value order for supported rules.", "可更改排序方向，并为支持的规则设置值的顺序。"), theme.Hint);
+            return;
+        }
+
+        SortRule rule = rules[selection];
+        GUI.Label(new Rect(411, 82, 390, 28), RuleName(rule.Kind), theme.Heading);
+        if (rule.Kind == RuleKind.VanillaFirst)
+        {
+            GUI.Label(new Rect(411, 119, 385, 48), T("Base-game items always come first.", "原版物品始终排在最前。"), theme.Hint);
+            return;
+        }
+        GUI.Label(new Rect(411, 111, 111, 28), T("Direction", "排序方向"), theme.Body);
+        if (theme.Click(new Rect(524, 111, 134, 27), T("↑ Ascending", "↑ 升序"), selected: !rule.Descending))
+            rules[selection] = new SortRule(rule.Kind, false, rule.OrderedValues);
+        if (theme.Click(new Rect(664, 111, 134, 27), T("↓ Descending", "↓ 降序"), selected: rule.Descending))
+            rules[selection] = new SortRule(rule.Kind, true, rule.OrderedValues);
+        if (!catalog.TryGetValue(rule.Kind, out List<Choice>? all))
+        {
+            GUI.Label(new Rect(411, 152, 385, 44), RuleDescription(rule.Kind), theme.Hint);
+            return;
+        }
+
+        GUI.Label(new Rect(411, 149, 267, 24), T("Custom value order", "自定义值顺序"), theme.Heading);
+        if (theme.Click(new Rect(680, 148, 118, 25), T("Use default", "使用默认")))
+        {
+            var defaultRule = SortProfile.Default.Rules.FirstOrDefault(value => value.Kind == rule.Kind);
+            rules[selection] = new SortRule(rule.Kind, rules[selection].Descending, defaultRule?.OrderedValues);
+            valueScroll = Vector2.zero;
+            return;
+        }
+        GUI.Label(new Rect(411, 175, 386, 33), T("Ranked values come first in ascending order. Other values use the normal comparison.", "升序时按下列顺序优先排列。其他值使用常规比较方式。"), theme.Hint);
+        var values = new List<string>(rule.OrderedValues);
+        var ranked = new HashSet<string>(values, KeyComparer);
+        var candidates = all.Where(choice => !ranked.Contains(choice.Key)).ToList();
+        var view = new Rect(410, 212, 393, 222);
+        int count = Math.Max(1, values.Count) + Math.Max(1, candidates.Count) + 2;
+        valueScroll = GUI.BeginScrollView(view, valueScroll, new Rect(0, 0, 367, count * 27f), false, count * 27f > view.height);
+        bool changed = DrawValueRows(values, candidates, all);
+        GUI.EndScrollView();
+        if (changed) rules[selection] = new SortRule(rule.Kind, rules[selection].Descending, values);
+    }
+
+    private bool DrawValueRows(List<string> values, List<Choice> candidates, List<Choice> all)
+    {
+        GUI.Label(new Rect(3, 0, 347, 24), T("Ranked values", "已排序的值"), theme.Body);
+        float y = 26;
+        if (values.Count == 0)
+        {
+            GUI.Label(new Rect(3, y, 350, 23), T("No custom ranking. Add values below.", "未指定顺序。可在下方添加。"), theme.Hint);
+            y += 27;
+        }
+        for (int i = 0; i < values.Count; i++, y += 27)
+        {
+            string key = values[i];
+            string label = all.Find(choice => KeyComparer.Equals(choice.Key, key))?.Label ?? key;
+            GUI.Label(new Rect(3, y, 267, 23), new GUIContent($"{i + 1:00}   {label}", key), theme.Body);
+            if (theme.Click(new Rect(273, y, 27, 23), "↑", enabled: i > 0)) { Swap(values, i, i - 1); return true; }
+            if (theme.Click(new Rect(303, y, 27, 23), "↓", enabled: i + 1 < values.Count)) { Swap(values, i, i + 1); return true; }
+            if (theme.Click(new Rect(333, y, 27, 23), "×", tooltip: T("Remove value", "移除值"))) { values.RemoveAt(i); return true; }
+        }
+        GUI.Label(new Rect(3, y, 345, 24), T("Available values", "可用值"), theme.Body);
+        y += 27;
+        if (candidates.Count == 0)
+            GUI.Label(new Rect(3, y, 351, 23), T("No other values in the item catalog.", "物品目录中没有其他可用值。"), theme.Hint);
+        foreach (Choice choice in candidates)
+        {
+            if (theme.Click(new Rect(3, y, 357, 23), "+  " + choice.Label, tooltip: choice.Key)) { values.Add(choice.Key); return true; }
+            y += 27;
+        }
+        return false;
+    }
+
+    private static Vector2 BeginList(Rect view, Vector2 scroll, int count) =>
+        GUI.BeginScrollView(view, scroll, new Rect(0, 0, 338, Math.Max(1, count) * RowHeight), false, count * RowHeight > view.height);
+
+    private void ResetDraft(SortProfile profile)
+    {
+        rules.Clear();
+        rules.AddRange(profile.Rules);
+        ruleScroll = choiceScroll = valueScroll = Vector2.zero;
+        SelectRule(rules.Count > 0 ? 0 : -1);
+        showRules = false;
+        error = null;
+    }
+
+    private void SelectRule(int index)
+    {
+        if (selection != index) valueScroll = Vector2.zero;
+        selection = index;
+    }
+
+    private void MoveRule(int from, int to)
+    {
+        Swap(rules, from, to);
+        if (selection == from) selection = to;
+        else if (selection == to) selection = from;
+    }
+
+    private static void Swap<T>(List<T> list, int from, int to) => (list[from], list[to]) = (list[to], list[from]);
+
+    private void Save()
+    {
+        try
+        {
+            save(new SortProfile(rules));
+            Close();
+        }
+        catch (Exception exception)
+        {
+            error = T("Could not save. Your edits are still here. Check the log or try again.", "未能保存。编辑内容仍在，请查看日志或重试。");
+            warn?.Invoke($"Could not save the inventory sort profile: {exception}");
+        }
+    }
+
+    private static void AddChoice(Dictionary<string, Choice> choices, string key, string label)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return;
+        key = key.Trim();
+        if (!choices.ContainsKey(key)) choices.Add(key, new Choice(key, label));
+    }
+
+    private static List<Choice> OrderChoices(Dictionary<string, Choice> choices) => choices.Values.OrderBy(choice => choice.Label, KeyComparer).ThenBy(choice => choice.Key, KeyComparer).ToList();
+
+    private string T(string en, string zh) => chinese ? zh : en;
+
+    private string RuleName(RuleKind kind) => kind switch
+    {
+        RuleKind.VanillaFirst => T("Base-game items", "原版物品"),
+        RuleKind.Category => T("Item category", "物品类别"),
+        RuleKind.EquipmentSlot => T("Equipment slot", "装备槽位"),
+        RuleKind.ModName => T("Source mod", "来源模组"),
+        RuleKind.Name => T("Display name", "显示名称"),
+        RuleKind.Id => T("Item ID", "物品 ID"),
+        RuleKind.Weight => T("Weight", "重量"),
+        RuleKind.Value => T("Value", "价值"),
+        RuleKind.Condition => T("Condition", "状态"),
+        RuleKind.Count => T("Stack count", "堆叠数量"),
+        RuleKind.RegistryOrder => T("Registry order", "注册顺序"),
+        _ => kind.ToString()
+    };
+
+    private string RuleDescription(RuleKind kind) => kind switch
+    {
+        RuleKind.VanillaFirst => T("Ascending puts base-game items before modded items.", "升序时，原版物品排在模组物品之前。"),
+        RuleKind.Condition => T("Compares current condition where the inventory provides it.", "当库存提供当前状态时，按该状态排序。"),
+        RuleKind.Count => T("Compares quantities where the inventory provides them.", "当库存提供数量时，按数量排序。"),
+        _ => T("Items with the same value are compared by the next rule.", "数值相同的物品按下一条规则比较。")
+    };
+
+    public void Dispose()
+    {
+        Close();
+        theme.Dispose();
+    }
+
+    private sealed class Choice
+    {
+        internal Choice(string key, string label) { Key = key; Label = label; }
+        internal string Key { get; }
+        internal string Label { get; }
+    }
+}
