@@ -79,9 +79,6 @@ namespace InventoryRuleSorter
             bool descending = rule.Descending;
             return rule.Kind switch
             {
-                RuleKind.VanillaFirst => descending
-                    ? left.IsVanilla.CompareTo(right.IsVanilla)
-                    : right.IsVanilla.CompareTo(left.IsVanilla),
                 RuleKind.Category => CompareText(left.Category, right.Category, rule),
                 RuleKind.EquipmentSlot => CompareText(left.EquipmentSlot, right.EquipmentSlot, rule),
                 RuleKind.ModName => CompareMod(left, right, rule),
@@ -98,6 +95,9 @@ namespace InventoryRuleSorter
 
         private static int CompareMod(ItemInfo left, ItemInfo right, SortRule rule)
         {
+            if (left.IsVanilla || right.IsVanilla)
+                return right.IsVanilla.CompareTo(left.IsVanilla);
+
             int rank = CompareRank(rule.Rank(left.ModId), rule.Rank(right.ModId), rule.Descending);
             if (rank != 0) return rank;
             int name = CompareText(left.ModName, right.ModName, rule);

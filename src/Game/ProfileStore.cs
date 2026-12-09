@@ -20,6 +20,9 @@ internal static class ProfileStore
         var rules = new List<SortRule>();
         foreach (var rule in document.Rules)
         {
+            // Version 1 profiles may contain the retired, standalone base-game rule.
+            if (string.Equals(rule?.Kind, "VanillaFirst", StringComparison.OrdinalIgnoreCase))
+                continue;
             if (rule?.Kind == null || !Enum.TryParse(rule.Kind, true, out RuleKind kind) ||
                 !string.Equals(kind.ToString(), rule.Kind, StringComparison.OrdinalIgnoreCase) || !Enum.IsDefined(typeof(RuleKind), kind))
                 throw new InvalidDataException($"Unknown sort rule '{rule?.Kind}'.");

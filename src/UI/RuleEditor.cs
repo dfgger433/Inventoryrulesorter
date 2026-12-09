@@ -56,6 +56,7 @@ internal sealed class RuleEditor : IDisposable
         {
             AddChoice(categories, item.Category, item.Category);
             AddChoice(slots, item.EquipmentSlot, item.EquipmentSlot);
+            if (item.IsVanilla) continue;
             string modKey = string.IsNullOrWhiteSpace(item.ModId) ? item.ModName : item.ModId;
             AddChoice(mods, modKey, string.IsNullOrWhiteSpace(item.ModName) ? modKey : item.ModName);
         }
@@ -166,9 +167,9 @@ internal sealed class RuleEditor : IDisposable
             SortRule rule = rules[i];
             float y = i * RowHeight + 2;
             if (theme.Click(new Rect(2, y, 240, 28), $"{i + 1:00}   {RuleName(rule.Kind)}", selected: i == selection)) SelectRule(i);
-            if (theme.Click(new Rect(247, y, 26, 28), "↑", enabled: i > 1, tooltip: T("Raise priority", "提高优先级"))) { MoveRule(i, i - 1); break; }
-            if (theme.Click(new Rect(277, y, 26, 28), "↓", enabled: i > 0 && i + 1 < rules.Count, tooltip: T("Lower priority", "降低优先级"))) { MoveRule(i, i + 1); break; }
-            if (theme.Click(new Rect(307, y, 26, 28), "×", enabled: i > 0, tooltip: T("Remove rule", "移除规则")))
+            if (theme.Click(new Rect(247, y, 26, 28), "↑", enabled: i > 0, tooltip: T("Raise priority", "提高优先级"))) { MoveRule(i, i - 1); break; }
+            if (theme.Click(new Rect(277, y, 26, 28), "↓", enabled: i + 1 < rules.Count, tooltip: T("Lower priority", "降低优先级"))) { MoveRule(i, i + 1); break; }
+            if (theme.Click(new Rect(307, y, 26, 28), "×", tooltip: T("Remove rule", "移除规则")))
             {
                 rules.RemoveAt(i);
                 SelectRule(selection > i ? selection - 1 : Math.Min(selection, rules.Count - 1));
@@ -190,11 +191,7 @@ internal sealed class RuleEditor : IDisposable
 
         SortRule rule = rules[selection];
         GUI.Label(new Rect(411, 82, 390, 28), RuleName(rule.Kind), theme.Heading);
-        if (rule.Kind == RuleKind.VanillaFirst)
-        {
-            GUI.Label(new Rect(411, 119, 385, 48), T("Base-game items always come first.", "原版物品始终排在最前。"), theme.Hint);
-            return;
-        }
+
         GUI.Label(new Rect(411, 111, 111, 28), T("Direction", "排序方向"), theme.Body);
         if (theme.Click(new Rect(524, 111, 134, 27), T("↑ Ascending", "↑ 升序"), selected: !rule.Descending))
             rules[selection] = new SortRule(rule.Kind, false, rule.OrderedValues);
@@ -214,8 +211,12 @@ internal sealed class RuleEditor : IDisposable
             valueScroll = Vector2.zero;
             return;
         }
-        GUI.Label(new Rect(411, 175, 386, 33), T("Ranked values come first in ascending order. Other values use the normal comparison.", "升序时按下列顺序优先排列。其他值使用常规比较方式。"), theme.Hint);
-        var values = new List<string>(rule.OrderedValues);
+        string rankingHint = rule.Kind == RuleKind.ModName
+            ? T("The base game is always the first source. Rank the other mods below.", "原版固定为此规则的第一个来源。可在下方调整其他模组。")
+            : T("Ranked values come first in ascending order. Other values use the normal comparison.", "升序时按下列顺序优先排列。其他值使用常规比较方式。");
+        GUI.Label(new Rect(411, 175, 386, 33), rankingHint, theme.Hint);
+        var values = rule.OrderedValues.Where(value => rule.Kind != RuleKind.ModName ||
+            !KeyComparer.Equals(value, GameItemCatalog.VanillaModId)).ToList();
         var ranked = new HashSet<string>(values, KeyComparer);
         var candidates = all.Where(choice => !ranked.Contains(choice.Key)).ToList();
         var view = new Rect(410, 212, 393, 222);
@@ -311,7 +312,6 @@ internal sealed class RuleEditor : IDisposable
 
     private string RuleName(RuleKind kind) => kind switch
     {
-        RuleKind.VanillaFirst => T("Base-game items", "原版物品"),
         RuleKind.Category => T("Item category", "物品类别"),
         RuleKind.EquipmentSlot => T("Equipment slot", "装备槽位"),
         RuleKind.ModName => T("Source mod", "来源模组"),
@@ -327,7 +327,6 @@ internal sealed class RuleEditor : IDisposable
 
     private string RuleDescription(RuleKind kind) => kind switch
     {
-        RuleKind.VanillaFirst => T("Ascending puts base-game items before modded items.", "升序时，原版物品排在模组物品之前。"),
         RuleKind.Condition => T("Compares current condition where the inventory provides it.", "当库存提供当前状态时，按该状态排序。"),
         RuleKind.Count => T("Compares quantities where the inventory provides them.", "当库存提供数量时，按数量排序。"),
         _ => T("Items with the same value are compared by the next rule.", "数值相同的物品按下一条规则比较。")

@@ -8,16 +8,13 @@ namespace InventoryRuleSorter
     /// <summary>Identifies the metadata compared by a sorting rule.</summary>
     public enum RuleKind
     {
-        /// <summary>Places base-game items before other items in ascending order.</summary>
-        VanillaFirst = 0,
-
         /// <summary>Compares the item category.</summary>
         Category = 1,
 
         /// <summary>Compares the equipment slot ID.</summary>
         EquipmentSlot = 2,
 
-        /// <summary>Compares the source mod name or ID.</summary>
+        /// <summary>Compares the source mod name or ID, with base-game items placed first in either direction.</summary>
         ModName = 3,
 
         /// <summary>Compares the display name.</summary>
@@ -89,7 +86,7 @@ namespace InventoryRuleSorter
     public sealed class SortProfile
     {
         /// <summary>Creates a profile from a snapshot of the supplied rules.</summary>
-        /// <param name="rules">Rules from highest to lowest priority after the fixed vanilla-first rule.</param>
+        /// <param name="rules">Rules from highest to lowest priority. An empty sequence preserves input order.</param>
         /// <exception cref="ArgumentNullException"><paramref name="rules"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="rules"/> contains a null rule.</exception>
         public SortProfile(IEnumerable<SortRule> rules)
@@ -97,22 +94,21 @@ namespace InventoryRuleSorter
             if (rules is null)
                 throw new ArgumentNullException(nameof(rules));
 
-            var copy = new List<SortRule> { new SortRule(RuleKind.VanillaFirst) };
+            var copy = new List<SortRule>();
             foreach (var rule in rules)
             {
                 if (rule is null)
                     throw new ArgumentException("A sorting profile cannot contain a null rule.", nameof(rules));
 
-                if (rule.Kind != RuleKind.VanillaFirst) copy.Add(rule);
+                copy.Add(rule);
             }
 
             Rules = copy.AsReadOnly();
         }
 
-        /// <summary>Gets the built-in profile, starting with base-game items, category, and equipment slot.</summary>
+        /// <summary>Gets the built-in profile, starting with category, equipment slot, and source mod.</summary>
         public static SortProfile Default { get; } = new SortProfile(new[]
         {
-            new SortRule(RuleKind.VanillaFirst),
             new SortRule(RuleKind.Category, orderedValues: new[] { "container", "custom", "drug", "food", "medical", "tool", "trash", "unobtainable", "utility", "water" }),
             new SortRule(RuleKind.EquipmentSlot, orderedValues: new[] { "arms", "back", "balaclava", "bandolier", "belt", "blindfold", "eyes", "feet", "hands", "hat", "knees", "mouth", "neck", "outertorso", "thigh", "thighback", "torso", "torsofront", "wraps" }),
             new SortRule(RuleKind.ModName),
