@@ -1,0 +1,26 @@
+{
+  "name": "装备槽位",
+  "kind": "EquipmentSlot",
+  "descending": false,
+  "orderedValues": [
+    "arms",
+    "back",
+    "balaclava",
+    "bandolier",
+    "belt",
+    "blindfold",
+    "eyes",
+    "feet",
+    "hands",
+    "hat",
+    "knees",
+    "mouth",
+    "neck",
+    "outertorso",
+    "thigh",
+    "thighback",
+    "torso",
+    "torsofront",
+    "wraps"
+  ]
+}

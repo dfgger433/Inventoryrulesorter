@@ -28,8 +28,10 @@ try {
     if ($LASTEXITCODE) { throw "Tests failed with exit code $LASTEXITCODE." }
 
     $required = @('InventoryRuleSorter.dll', 'README.md', 'docs/MATERIAL-PACK-STRUCTURE.md')
-    if (Test-Path -LiteralPath (Join-Path $output 'rules')) {
-        throw 'The package must exclude external sort rules.'
+    foreach ($directory in 'rules', 'rule-candidates') {
+        $sources = @(Get-ChildItem -LiteralPath (Join-Path $root $directory) -File -Filter '*.json')
+        if ($sources.Count -eq 0) { throw "No rule files in $directory." }
+        foreach ($file in $sources) { $required += "$directory/$($file.Name)" }
     }
     foreach ($pack in 'default', 'modernity_dark') {
         $required += "resourcepacks/$pack/pack.json"

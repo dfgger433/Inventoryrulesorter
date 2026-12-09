@@ -82,7 +82,17 @@ internal sealed partial class SorterPlugin
         string language = Locale.currentLangName ?? string.Empty;
         bool chinese = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ||
             language.Contains("中文") || language.Contains("Chinese", StringComparison.OrdinalIgnoreCase);
-        editor?.Open(InventorySortApi.CurrentProfile, GameItemCatalog.GetItems(), chinese);
+        string candidateDirectory = Path.Combine(Path.GetDirectoryName(Info.Location)!, "rule-candidates");
+        SortProfile candidates = SortProfile.Empty;
+        try
+        {
+            candidates = InventorySortApi.LoadRuleDirectory(candidateDirectory);
+        }
+        catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is InvalidDataException)
+        {
+            Logger.LogWarning($"Could not load rule candidates from {candidateDirectory}. {error.Message}");
+        }
+        editor?.Open(InventorySortApi.CurrentProfile, candidates.Rules, GameItemCatalog.GetItems(), chinese);
     }
 
 #if INCLUDE_SORT_PREVIEW

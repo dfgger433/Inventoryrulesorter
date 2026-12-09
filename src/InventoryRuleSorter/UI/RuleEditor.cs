@@ -13,7 +13,7 @@ internal sealed class RuleEditor : IDisposable
     private const float Width = 828f;
     private const float Height = 504f;
     private const float RowHeight = 34f;
-    private static readonly RuleKind[] Kinds = (RuleKind[])Enum.GetValues(typeof(RuleKind));
+    private IReadOnlyList<SortRule> candidates = Array.Empty<SortRule>();
     private static readonly StringComparer KeyComparer = StringComparer.OrdinalIgnoreCase;
     private readonly EditorTheme theme;
     private readonly Action<SortProfile> save;
@@ -35,10 +35,11 @@ internal sealed class RuleEditor : IDisposable
 
     internal bool IsOpen { get; private set; }
 
-    internal void Open(SortProfile profile, IEnumerable<ItemInfo> items, bool chinese = false, string packId = "modernity_dark")
+    internal void Open(SortProfile profile, IReadOnlyList<SortRule> candidates, IEnumerable<ItemInfo> items, bool chinese = false, string packId = "modernity_dark")
     {
         if (IsOpen) return;
         this.chinese = chinese;
+        this.candidates = candidates;
         ResetDraft(profile);
         SetCatalog(items);
         theme.Select(packId);
@@ -140,14 +141,20 @@ internal sealed class RuleEditor : IDisposable
         var view = new Rect(23, 118, 354, 317);
         if (showRules)
         {
-            var available = Kinds.Where(kind => !rules.Any(rule => rule.Kind == kind)).ToArray();
+            var available = candidates.Where(candidate => !rules.Any(rule => rule.Kind == candidate.Kind)).ToArray();
             choiceScroll = BeginList(view, choiceScroll, available.Length);
             if (available.Length == 0)
-                GUI.Label(new Rect(6, 6, 320, 36), T("Every available rule is enabled.", "所有可用规则均已启用。"), theme.Hint);
+            {
+                string message = candidates.Count == 0
+                    ? T("Add JSON rules to the rule-candidates folder.", "请将候选规则 JSON 放入 rule-candidates 目录。")
+                    : T("All available rule types are enabled.", "所有可用的规则类型均已启用。");
+                GUI.Label(new Rect(6, 6, 320, 44), message, theme.Hint);
+            }
             for (int i = 0; i < available.Length; i++)
             {
-                if (!theme.Click(new Rect(2, i * RowHeight + 2, 329, 28), "+  " + RuleName(available[i]))) continue;
-                rules.Add(new SortRule(available[i], false, null, RuleName(available[i])));
+                var candidate = available[i];
+                if (!theme.Click(new Rect(2, i * RowHeight + 2, 329, 28), "+  " + DisplayName(candidate))) continue;
+                rules.Add(candidate);
                 SelectRule(rules.Count - 1);
                 ruleScroll.y = (rules.Count - 1) * RowHeight;
                 showRules = false;

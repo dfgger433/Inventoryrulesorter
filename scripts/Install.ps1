@@ -23,11 +23,18 @@ if (!(Test-Path -LiteralPath (Join-Path $source 'InventoryRuleSorter.dll') -Path
     throw "Missing package at $source. Run Build.ps1 or pass -Build."
 }
 
-# Rules belong to the player, including when installing an older package.
+# An empty rules directory is also a saved player choice.
+$hasSavedRules = Test-Path -LiteralPath (Join-Path $destination 'rules')
+foreach ($directory in 'rules', 'rule-candidates') {
+    $ruleFiles = @(Get-ChildItem -LiteralPath (Join-Path $source $directory) -File -Filter '*.json' -ErrorAction SilentlyContinue)
+    if ($ruleFiles.Count -eq 0) { throw "Missing $directory files in $source. Run Build.ps1 or pass -Build." }
+}
 foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse) {
     $relative = [IO.Path]::GetRelativePath($source, $file.FullName)
-    if (($relative -split '[\\/]')[0] -eq 'rules') { continue }
+    $folder = ($relative -split '[\\/]')[0]
+    if ($folder -eq 'rules' -and $hasSavedRules) { continue }
     $target = Join-Path $destination $relative
+    if ($folder -eq 'rule-candidates' -and (Test-Path -LiteralPath $target -PathType Leaf)) { continue }
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
     Copy-Item -LiteralPath $file.FullName -Destination $target -Force
 }

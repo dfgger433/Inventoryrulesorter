@@ -141,7 +141,7 @@ public sealed class RuleTests
     }
 
     [TestMethod]
-    public void SourceExamplesLoadInPriorityOrder()
+    public void StartupRulesLoadInPriorityOrder()
     {
         var profile = InventorySortApi.LoadRuleDirectory(Path.Combine(AppContext.BaseDirectory, "rules"));
         CollectionAssert.AreEqual(new[] { RuleKind.Category, RuleKind.EquipmentSlot, RuleKind.ModName, RuleKind.Name, RuleKind.Id },
@@ -149,6 +149,17 @@ public sealed class RuleTests
         CollectionAssert.Contains(profile.Rules[0].OrderedValues.ToArray(), "medical");
         CollectionAssert.Contains(profile.Rules[1].OrderedValues.ToArray(), "outertorso");
         Assert.IsTrue(profile.Rules.All(rule => !string.IsNullOrWhiteSpace(rule.DisplayName)));
+    }
+
+    [TestMethod]
+    public void CandidateFilesCoverAllRuleKindsWithoutChangingStartupRules()
+    {
+        var active = InventorySortApi.CurrentProfile;
+        var candidates = InventorySortApi.LoadRuleDirectory(Path.Combine(AppContext.BaseDirectory, "rule-candidates"));
+        CollectionAssert.AreEquivalent(Enum.GetValues<RuleKind>(), candidates.Rules.Select(rule => rule.Kind).ToArray());
+        Assert.IsTrue(candidates.Rules.All(rule => !string.IsNullOrWhiteSpace(rule.DisplayName)));
+        CollectionAssert.Contains(candidates.Rules.Single(rule => rule.Kind == RuleKind.Category).OrderedValues.ToArray(), "medical");
+        Assert.AreSame(active, InventorySortApi.CurrentProfile);
     }
 
     [TestMethod]

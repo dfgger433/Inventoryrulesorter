@@ -14,7 +14,7 @@ pwsh -File ./scripts/Install.ps1 -Build -Configuration Debug
 pwsh -File ./scripts/Release.ps1
 ```
 
-也可单独运行 [构建脚本](<scripts/Build.ps1>) 生成 `dist/<配置>/InventoryRuleSorter/`。[安装脚本](<scripts/Install.ps1>) 会保留已有的 `rules/`，包括空目录。手动安装时，将发布包里的整个 `InventoryRuleSorter` 文件夹放到 `BepInEx/plugins/` 下。
+也可单独运行 [构建脚本](<scripts/Build.ps1>) 生成 `dist/<配置>/InventoryRuleSorter/`。[安装脚本](<scripts/Install.ps1>) 会保留已有的 `rules/`，包括空目录，并补充缺少的候选文件。手动安装时，将发布包里的整个 `InventoryRuleSorter` 文件夹放到 `BepInEx/plugins/` 下。
 
 Debug 版支持按住 **Shift** 点击背包的 **Sort**，查看按当前规则排序的物品。Release 版的 **Sort** 直接打开设置。材质格式见[材质包规范](<docs/MATERIAL-PACK-STRUCTURE.md>)。
 
@@ -39,7 +39,9 @@ Debug 版支持按住 **Shift** 点击背包的 **Sort**，查看按当前规则
 
 `name` 可自由命名。`kind` 决定比较方式，使用 [RuleKind](<src/InventoryRuleSorter/Core/SortProfile.cs#L9>) 中的名称。`descending` 控制升序或降序。`orderedValues` 可省略，用于指定文本值的优先顺序。来源模组的值可以使用 CUCoreLib 提供的来源 ID。
 
-发布包不附带规则文件。可手动在 DLL 同级创建 `rules/`，放入自定义 JSON，也可复制源码中的五个示例作为起点。插件启动时从该目录读取规则。目录缺失或为空时保留物品原顺序。设置页保存时按当前优先级重写规则文件，并把上一组文件放到同级的 `rules.bak/`。[源码规则示例](<rules/>)
+发布包在 DLL 同级提供两个规则目录。插件启动时读取 `rules/` 中的五条启动规则。打开设置页时，插件读取 `rule-candidates/`，在 **添加规则** 中显示尚未启用的规则类型。候选目录包含启动规则的副本，以及重量、价值、耐久状态、堆叠数量和注册顺序。[启动规则](<rules/>) · [候选规则](<rule-candidates/>)
+
+两处目录都可以放入自定义 JSON。修改启动规则后重启游戏。修改候选规则后重新打开设置页。启动规则目录缺失或为空时，物品保持原顺序。设置页保存时按优先级重写启动规则文件，并把上一组文件放到同级的 `rules.bak/`。
 
 ## 给其他 Mod 的接口
 
@@ -72,4 +74,4 @@ var singleRuleProfile = new SortProfile(new[] { categoryRule });
 
 ## 规则移植
 
-本项目参考本地 InventoryBogoSorter 的优先级序列、反转和稳定比较机制。名称、ID、来源、耐久和数量分别有对应规则。类别和装备位置使用游戏自带的 `category`、`wearSlotId`。源码示例规则包含 `medical`、`custom`、`hat`、`outertorso` 等。来源取自 CUCoreLib 的物品归属和 BepInEx 的显示名，并留出稳定来源 ID 供跨语言配置。缺少的元数据按规则的缺失值处理。Minecraft 特有的矿辞和 NBT 无对应游戏数据。数量适用于调用方提供的堆栈或分组元数据。
+本项目参考本地 InventoryBogoSorter 的优先级序列、反转和稳定比较机制。名称、ID、来源、耐久和数量分别有对应规则。类别和装备位置使用游戏自带的 `category`、`wearSlotId`。随包规则包含 `medical`、`custom`、`hat`、`outertorso` 等。来源取自 CUCoreLib 的物品归属和 BepInEx 的显示名，并留出稳定来源 ID 供跨语言配置。缺少的元数据按规则的缺失值处理。Minecraft 特有的矿辞和 NBT 无对应游戏数据。数量适用于调用方提供的堆栈或分组元数据。
