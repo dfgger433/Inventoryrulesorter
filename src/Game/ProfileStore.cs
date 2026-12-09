@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
@@ -8,54 +9,118 @@ namespace InventoryRuleSorter;
 
 internal static class ProfileStore
 {
-    private const int Schema = 1;
+    private const int LegacySchema = 1;
 
-    internal static SortProfile Load(string path)
+    internal static SortProfile LoadOrCreate(string directory, string legacyPath)
     {
-        if (!File.Exists(path)) return SortProfile.Default;
-        var document = JsonConvert.DeserializeObject<ProfileDocument>(File.ReadAllText(path));
-        if (document?.Version != Schema || document.Rules == null)
-            throw new InvalidDataException("Unsupported or missing rule profile schema.");
-
-        var rules = new List<SortRule>();
-        foreach (var rule in document.Rules)
+        lock (typeof(ProfileStore))
         {
-            // Version 1 profiles may contain the retired, standalone base-game rule.
-            if (string.Equals(rule?.Kind, "VanillaFirst", StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (rule?.Kind == null || !Enum.TryParse(rule.Kind, true, out RuleKind kind) ||
-                !string.Equals(kind.ToString(), rule.Kind, StringComparison.OrdinalIgnoreCase) || !Enum.IsDefined(typeof(RuleKind), kind))
-                throw new InvalidDataException($"Unknown sort rule '{rule?.Kind}'.");
-            rules.Add(new SortRule(kind, rule.Descending, rule.OrderedValues));
+            // Recover the last profile if the game stopped during a directory swap.
+            string backup = directory + ".bak";
+            if (!Directory.Exists(directory) && Directory.Exists(backup))
+                Directory.Move(backup, directory);
+
+            if (Directory.Exists(directory)) return Load(directory);
+            var profile = File.Exists(legacyPath) ? LoadLegacy(legacyPath) : SortProfile.Default;
+            Save(directory, profile);
+            return profile;
+        }
+    }
+
+    private static SortProfile Load(string directory)
+    {
+        var rules = new List<SortRule>();
+        foreach (string path in Directory.EnumerateFiles(directory, "*.json").OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                rules.Add(ParseRule(JsonConvert.DeserializeObject<RuleDocument>(File.ReadAllText(path))));
+            }
+            catch (Exception error) when (error is JsonException || error is InvalidDataException)
+            {
+                throw new InvalidDataException($"Invalid sort rule '{path}': {error.Message}", error);
+            }
         }
         return new SortProfile(rules);
     }
 
-    internal static void Save(string path, SortProfile profile)
+    private static SortProfile LoadLegacy(string path)
     {
-        var document = new ProfileDocument
+        var document = JsonConvert.DeserializeObject<LegacyDocument>(File.ReadAllText(path));
+        if (document?.Version != LegacySchema || document.Rules == null)
+            throw new InvalidDataException($"Unsupported or missing rule profile schema in '{path}'.");
+
+        var rules = new List<SortRule>();
+        foreach (var rule in document.Rules)
         {
-            Version = Schema,
-            Rules = profile.Rules.Select(rule => new RuleDocument
-            {
-                Kind = rule.Kind.ToString(),
-                Descending = rule.Descending,
-                OrderedValues = rule.OrderedValues.Count > 0 ? rule.OrderedValues.ToArray() : null,
-            }).ToArray(),
-        };
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temp = path + ".tmp";
-        File.WriteAllText(temp, JsonConvert.SerializeObject(document, Formatting.Indented) + Environment.NewLine);
-        if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
-        else File.Move(temp, path);
+            if (string.Equals(rule?.Kind, "VanillaFirst", StringComparison.OrdinalIgnoreCase)) continue;
+            rules.Add(ParseRule(rule));
+        }
+        return new SortProfile(rules);
     }
 
-    private sealed class ProfileDocument
+    private static SortRule ParseRule(RuleDocument? rule)
+    {
+        if (rule?.Kind == null || !Enum.TryParse(rule.Kind, true, out RuleKind kind) ||
+            !string.Equals(kind.ToString(), rule.Kind, StringComparison.OrdinalIgnoreCase) || !Enum.IsDefined(typeof(RuleKind), kind))
+            throw new InvalidDataException($"Unknown sort rule '{rule?.Kind}'.");
+        return new SortRule(kind, rule.Descending, rule.OrderedValues);
+    }
+
+    internal static void Save(string directory, SortProfile profile)
+    {
+        lock (typeof(ProfileStore))
+        {
+            string backup = directory + ".bak";
+            string staging = directory + ".tmp-" + Guid.NewGuid().ToString("N");
+            Directory.CreateDirectory(staging);
+            try
+            {
+                int digits = Math.Max(4, profile.Rules.Count.ToString(CultureInfo.InvariantCulture).Length);
+                for (int i = 0; i < profile.Rules.Count; i++)
+                {
+                    var rule = profile.Rules[i];
+                    string position = (i + 1).ToString("D" + digits, CultureInfo.InvariantCulture);
+                    string filename = $"{position}-{rule.Kind.ToString().ToLowerInvariant()}.json";
+                    var document = new RuleDocument
+                    {
+                        Kind = rule.Kind.ToString(),
+                        Descending = rule.Descending,
+                        OrderedValues = rule.OrderedValues.Count > 0 ? rule.OrderedValues.ToArray() : null,
+                    };
+                    File.WriteAllText(Path.Combine(staging, filename), JsonConvert.SerializeObject(document, Formatting.Indented) + Environment.NewLine);
+                }
+
+                if (Directory.Exists(directory))
+                {
+                    // Keep the previous set intact until all new files have been written.
+                    if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
+                    Directory.Move(directory, backup);
+                }
+                try
+                {
+                    Directory.Move(staging, directory);
+                }
+                catch
+                {
+                    if (!Directory.Exists(directory) && Directory.Exists(backup))
+                        Directory.Move(backup, directory);
+                    throw;
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+            }
+        }
+    }
+
+    private sealed class LegacyDocument
     {
         [JsonProperty("version")]
         public int Version { get; set; }
         [JsonProperty("rules")]
-        public RuleDocument[]? Rules { get; set; }
+        public RuleDocument?[]? Rules { get; set; }
     }
 
     private sealed class RuleDocument

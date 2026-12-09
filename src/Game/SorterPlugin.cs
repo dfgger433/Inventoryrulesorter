@@ -13,19 +13,20 @@ internal sealed partial class SorterPlugin : BaseUnityPlugin
     internal const string Guid = "casualtiesunknown.inventoryrulesorter";
     internal const string CoreLibGuid = "net.cucorelib";
     private Harmony? harmony;
-    private string profilePath = string.Empty;
+    private string rulesDirectory = string.Empty;
 
     private void Awake()
     {
-        profilePath = Path.Combine(Paths.ConfigPath, Guid + ".json");
+        rulesDirectory = Path.Combine(Path.GetDirectoryName(Info.Location)!, "rules");
+        string legacyPath = Path.Combine(Paths.ConfigPath, Guid + ".json");
         try
         {
-            InventorySortApi.SetCurrentProfile(ProfileStore.Load(profilePath));
+            InventorySortApi.SetCurrentProfile(ProfileStore.LoadOrCreate(rulesDirectory, legacyPath));
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
             error is Newtonsoft.Json.JsonException || error is ArgumentException || error is InvalidDataException)
         {
-            Logger.LogWarning($"Could not load the sort profile at {profilePath}. Using defaults. {error.Message}");
+            Logger.LogWarning($"Could not load sort rules from {rulesDirectory}. Using defaults. {error.Message}");
         }
 
         harmony = new Harmony(Guid);
@@ -36,7 +37,7 @@ internal sealed partial class SorterPlugin : BaseUnityPlugin
 
     private void SaveProfile(SortProfile profile)
     {
-        ProfileStore.Save(profilePath, profile);
+        ProfileStore.Save(rulesDirectory, profile);
         InventorySortApi.SetCurrentProfile(profile);
     }
 }

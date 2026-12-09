@@ -11,13 +11,29 @@ dotnet build -c Debug
 dotnet build -c Release
 ```
 
-把所需构建输出里 `InventoryRuleSorter.dll` 和随附的 `resourcepacks` 目录一并复制到游戏的 `BepInEx/plugins/InventoryRuleSorter/`，重启后生效。默认 Debug 含测试终端，在背包按住 **Shift** 并点击 **Sort** 即可打开，查看原版与 CCL 注册物品按当前配置排列的顺序。默认 Release 在编译时排除终端及快捷入口。规则保存在 `BepInEx/config/casualtiesunknown.inventoryrulesorter.json`。材质路径和裁切格式见[材质包规范](<assets/MATERIAL-PACK-STRUCTURE.md>)。
+把所需构建输出里 `InventoryRuleSorter.dll` 和随附的 `resourcepacks` 目录一并复制到游戏的 `BepInEx/plugins/InventoryRuleSorter/`，重启后生效。默认 Debug 含测试终端，在背包按住 **Shift** 并点击 **Sort** 即可打开，查看原版与 CCL 注册物品按当前配置排列的顺序。默认 Release 在编译时排除终端及快捷入口。规则逐条保存在插件 DLL 同级的 `rules/` 目录。材质路径和裁切格式见[材质包规范](<assets/MATERIAL-PACK-STRUCTURE.md>)。
 
 可按以下步骤验收。
 
 1. 打开普通背包。确认未加载 NotEnoughItems 时使用重量区右侧第一个空位。加载 NotEnoughItems 后确认按钮跳过其覆盖区域。
 2. 左键进设置。移动某条规则的优先级，调整类别或槽位顺序并保存。关闭重开或重启游戏，确认配置保留。
 3. Debug 版按住 **Shift** 点击 **Sort** 打开目录，确认顺序随保存的规则变化，并确认「来源模组」规则比较的第一个来源始终是原版。Release 版的 **Sort** 直接打开设置。
+
+## 手动编辑规则文件
+
+每个 JSON 对应一条规则，例如 `0001-category.json`。游戏启动时按文件名排序，数字前缀越小，规则优先级越高。添加或移除 JSON 可以启用或移除规则。空目录表示不用任何规则。手动修改后重启游戏读取。
+
+```json
+{
+  "kind": "Category",
+  "descending": false,
+  "orderedValues": ["medical", "custom", "tool"]
+}
+```
+
+`kind` 使用 [RuleKind](<src/Core/SortProfile.cs#L9>) 中的名称。`descending` 控制升序或降序。`orderedValues` 可省略，用于指定文本值的优先顺序。来源模组的值可以使用 CUCoreLib 提供的来源 ID。
+
+设置页保存时按当前优先级重写文件，并把上一组保存在同级的 `rules.bak/`。首次启动会在 `rules/` 中生成当前规则。已有旧版单文件配置时，首次启动会迁移其中的规则并保留旧文件。
 
 ## 给其他 Mod 的接口
 
