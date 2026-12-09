@@ -49,7 +49,7 @@
 
 规则 `Quality` 按物品是否具有对应性质 ID 来匹配。制作配方会进一步比较所需等级：`cutting:4` 是等级至少为 4 的切割工具，配方还可能要求 `destroyItem = false` 来表示工具不消耗。因此「有 `cutting` 性质」表示具备该能力；具体某个配方是否接受该工具，还要比较性质等级和该配方的要求。
 
-当前公开元数据 `ItemInfo.CraftingQualities` 保存每个物品的性质 ID 与数值。当前 JSON `Quality` 分组按性质 ID 匹配，后续如果需要区分工具等级，可以增加 `QualityAtLeast` 规则条件。
+当前公开元数据 `ItemInfo.CraftingQualities` 保存每个物品的性质 ID 与数值。当前 JSON `Quality` 分组按性质 ID 匹配，后续如果需要区分工具等级，可以增加 `QualityAtLeast` 规则条件。当前扫描不会把容器内子物品展开为分类字段，也不会生成容器内容规则。
 
 ## 配方与运行时组件
 
