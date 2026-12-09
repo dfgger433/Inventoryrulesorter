@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Inventory Rule Sorter rule",
+  "type": "object",
+  "required": ["kind"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "description": "Display label. Defaults to the file stem when blank or omitted." },
+    "kind": {
+      "enum": ["Category", "EquipmentSlot", "ModName", "Name", "Id", "Weight", "Value", "Condition", "Count", "RegistryOrder", "Group"]
+    },
+    "descending": { "type": "boolean", "default": false },
+    "orderedValues": { "type": "array", "items": { "type": "string" }, "description": "Explicit priorities for text rules." },
+    "groups": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/group" } }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "Group" } }, "required": ["kind"] },
+      "then": { "required": ["groups"] },
+      "else": { "not": { "required": ["groups"] } }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "enum": ["Weight", "Value", "Condition", "Count", "RegistryOrder", "Group"] } },
+        "required": ["kind"]
+      },
+      "then": { "properties": { "orderedValues": { "maxItems": 0 } } }
+    }
+  ],
+  "$defs": {
+    "group": {
+      "type": "object",
+      "required": ["name", "match"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "\\S" },
+        "match": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "enum": ["Id", "Name", "Category", "EquipmentSlot", "ModId", "ModName", "Tag"] },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "pattern": "\\S" }
+          }
+        }
+      }
+    }
+  }
+}

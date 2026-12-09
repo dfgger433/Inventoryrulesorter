@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace InventoryRuleSorter;
 
@@ -27,7 +28,11 @@ internal static class ProfileStore
     {
         try
         {
-            var document = JsonConvert.DeserializeObject<RuleDocument>(File.ReadAllText(path));
+            var document = JsonConvert.DeserializeObject<RuleDocument>(File.ReadAllText(path), new JsonSerializerSettings
+            {
+                DateParseHandling = DateParseHandling.None,
+                TypeNameHandling = TypeNameHandling.None,
+            });
             return ParseRule(document, Path.GetFileNameWithoutExtension(path));
         }
         catch (Exception error) when (error is JsonException || error is InvalidDataException)
@@ -42,7 +47,36 @@ internal static class ProfileStore
             !string.Equals(kind.ToString(), rule.Kind, StringComparison.OrdinalIgnoreCase) || !Enum.IsDefined(typeof(RuleKind), kind))
             throw new InvalidDataException($"Unknown sort rule '{rule?.Kind}'.");
         string? name = string.IsNullOrWhiteSpace(rule.Name) ? fallbackName : rule.Name;
+        if (kind == RuleKind.Group)
+        {
+            if (rule.OrderedValues is { Length: > 0 }) throw new InvalidDataException("Use groups for a Group rule.");
+            if (rule.Groups is not JArray { Count: > 0 } groups) throw new InvalidDataException("A Group rule requires a nonempty groups array.");
+            return new SortRule(groups.Select(ParseGroup), rule.Descending, name);
+        }
+        if (rule.Groups != null) throw new InvalidDataException("The groups field requires kind Group.");
         return new SortRule(kind, rule.Descending, rule.OrderedValues, name);
+    }
+
+    private static RuleGroup ParseGroup(JToken token)
+    {
+        if (token is not JObject group || group["name"]?.Type != JTokenType.String ||
+            string.IsNullOrWhiteSpace((string?)group["name"]) || group["match"] is not JObject { Count: > 0 } criteria ||
+            group.Properties().Any(property => property.Name != "name" && property.Name != "match"))
+            throw new InvalidDataException("Each group needs a nonblank name and a nonempty match object.");
+
+        var match = new Dictionary<RuleMatchField, IReadOnlyList<string>>();
+        foreach (var property in criteria.Properties())
+        {
+            if (!Enum.TryParse(property.Name, true, out RuleMatchField field) ||
+                !string.Equals(field.ToString(), property.Name, StringComparison.OrdinalIgnoreCase) || !Enum.IsDefined(typeof(RuleMatchField), field))
+                throw new InvalidDataException($"Unknown group match field '{property.Name}'.");
+            if (property.Value is not JArray { Count: > 0 } values ||
+                values.Any(value => value.Type != JTokenType.String || string.IsNullOrWhiteSpace((string?)value)))
+                throw new InvalidDataException($"Match field '{property.Name}' requires a nonempty array of nonblank strings.");
+            if (!match.TryAdd(field, values.Values<string>().Select(value => value!).ToArray()))
+                throw new InvalidDataException($"Duplicate group match field '{property.Name}'.");
+        }
+        return new RuleGroup((string)group["name"]!, match);
     }
 
     internal static void Save(string directory, SortProfile profile)
@@ -66,6 +100,11 @@ internal static class ProfileStore
                         Kind = rule.Kind.ToString(),
                         Descending = rule.Descending,
                         OrderedValues = rule.OrderedValues.Count > 0 ? rule.OrderedValues.ToArray() : null,
+                        Groups = rule.Groups.Count == 0 ? null : new JArray(rule.Groups.Select(group => new JObject
+                        {
+                            ["name"] = group.Name,
+                            ["match"] = new JObject(group.Match.Select(pair => new JProperty(pair.Key.ToString(), new JArray(pair.Value))))
+                        })),
                     };
                     File.WriteAllText(Path.Combine(staging, filename), JsonConvert.SerializeObject(document, Formatting.Indented) + Environment.NewLine);
                 }
@@ -104,5 +143,7 @@ internal static class ProfileStore
         public bool Descending { get; set; }
         [JsonProperty("orderedValues", NullValueHandling = NullValueHandling.Ignore)]
         public string[]? OrderedValues { get; set; }
+        [JsonProperty("groups", NullValueHandling = NullValueHandling.Ignore)]
+        public JToken? Groups { get; set; }
     }
 }

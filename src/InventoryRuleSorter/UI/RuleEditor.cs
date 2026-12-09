@@ -141,13 +141,14 @@ internal sealed class RuleEditor : IDisposable
         var view = new Rect(23, 118, 354, 317);
         if (showRules)
         {
-            var available = candidates.Where(candidate => !rules.Any(rule => rule.Kind == candidate.Kind)).ToArray();
+            var available = candidates.Where(candidate => !rules.Any(rule => rule.Kind == candidate.Kind &&
+                (candidate.Kind != RuleKind.Group || KeyComparer.Equals(rule.DisplayName, candidate.DisplayName)))).ToArray();
             choiceScroll = BeginList(view, choiceScroll, available.Length);
             if (available.Length == 0)
             {
                 string message = candidates.Count == 0
                     ? T("Add JSON rules to the rule-candidates folder.", "请将候选规则 JSON 放入 rule-candidates 目录。")
-                    : T("All available rule types are enabled.", "所有可用的规则类型均已启用。");
+                    : T("All available rules are enabled.", "所有可用的规则均已启用。");
                 GUI.Label(new Rect(6, 6, 320, 44), message, theme.Hint);
             }
             for (int i = 0; i < available.Length; i++)
@@ -199,9 +200,19 @@ internal sealed class RuleEditor : IDisposable
 
         GUI.Label(new Rect(411, 111, 111, 28), T("Direction", "排序方向"), theme.Body);
         if (theme.Click(new Rect(524, 111, 134, 27), T("↑ Ascending", "↑ 升序"), selected: !rule.Descending))
-            rules[selection] = new SortRule(rule.Kind, false, rule.OrderedValues, rule.DisplayName);
+            rules[selection] = rule.WithDirection(false);
         if (theme.Click(new Rect(664, 111, 134, 27), T("↓ Descending", "↓ 降序"), selected: rule.Descending))
-            rules[selection] = new SortRule(rule.Kind, true, rule.OrderedValues, rule.DisplayName);
+            rules[selection] = rule.WithDirection(true);
+        if (rule.Kind == RuleKind.Group)
+        {
+            GUI.Label(new Rect(411, 150, 385, 44), T("Edit group definitions in the rule JSON.", "分组条件可在规则 JSON 中编辑。"), theme.Hint);
+            var groupView = new Rect(410, 197, 393, 237);
+            valueScroll = BeginList(groupView, valueScroll, rule.Groups.Count);
+            for (int i = 0; i < rule.Groups.Count; i++)
+                GUI.Label(new Rect(3, i * RowHeight, 330, RowHeight), $"{i + 1}. {rule.Groups[i].Name}", theme.Body);
+            GUI.EndScrollView();
+            return;
+        }
         if (!catalog.TryGetValue(rule.Kind, out List<Choice>? all))
         {
             GUI.Label(new Rect(411, 152, 385, 44), RuleDescription(rule.Kind), theme.Hint);
@@ -328,6 +339,7 @@ internal sealed class RuleEditor : IDisposable
         RuleKind.Condition => T("Condition", "状态"),
         RuleKind.Count => T("Stack count", "堆叠数量"),
         RuleKind.RegistryOrder => T("Registry order", "注册顺序"),
+        RuleKind.Group => T("Custom groups", "自定义分组"),
         _ => kind.ToString()
     };
 

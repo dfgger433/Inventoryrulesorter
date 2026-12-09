@@ -163,6 +163,55 @@ public sealed class RuleTests
     }
 
     [TestMethod]
+    public void GroupRuleSortsByFirstMatchAndSurvivesEditingAndSaving()
+    {
+        WithRuleDirectory(directory =>
+        {
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory, "0001.json");
+            File.WriteAllText(path, """
+                {"kind":"Group","groups":[
+                  {"name":"Medical hats", "match":{"Category":["medical"],"EquipmentSlot":["hat","eyes"]}},
+                  {"name":"Other medical", "match":{"Category":["medical"]}},
+                  {"name":"Workshop", "match":{"Tag":["workshop"],"ModId":["Example.Mod"]}}
+                ]}
+                """);
+            var rule = InventorySortApi.LoadRuleFile(path);
+            var input = new[] {
+                Item("plain", "tools", "hat"),
+                new ItemInfo("bench", "Bench", "Example", false, "tools", null, tags: new[] { "Workshop" }, modId: "example.mod"),
+                Item("medical-other", "MEDICAL", "arms"),
+                Item("medical-hat", "medical", "eyes"),
+            };
+            var ascending = new SortProfile(new[] { rule });
+            CollectionAssert.AreEqual(new[] { "medical-hat", "medical-other", "bench", "plain" },
+                InventorySortApi.Sort(input, ascending).Select(item => item.Id).ToArray());
+
+            ProfileStore.Save(directory, new SortProfile(new[] { rule.WithDirection(true) }));
+            var reloaded = InventorySortApi.LoadRuleDirectory(directory);
+            Assert.HasCount(3, reloaded.Rules[0].Groups);
+            CollectionAssert.AreEqual(new[] { "bench", "medical-other", "medical-hat", "plain" },
+                InventorySortApi.Sort(input, reloaded).Select(item => item.Id).ToArray());
+        });
+    }
+
+    [TestMethod]
+    [DataRow("{\"kind\":\"Group\"}")]
+    [DataRow("{\"kind\":\"Group\",\"groups\":[{\"name\":\"Broken\",\"match\":{\"Typo\":[\"value\"]}}]}")]
+    [DataRow("{\"kind\":\"Group\",\"groups\":[{\"name\":\"Broken\",\"match\":{\"Id\":[1]}}]}")]
+    public void InvalidGroupRuleReportsItsPath(string json)
+    {
+        WithRuleDirectory(directory =>
+        {
+            Directory.CreateDirectory(directory);
+            string invalid = Path.Combine(directory, "broken.json");
+            File.WriteAllText(invalid, json);
+            var error = Assert.ThrowsExactly<InvalidDataException>(() => InventorySortApi.LoadRuleFile(invalid));
+            StringAssert.Contains(error.Message, invalid);
+        });
+    }
+
+    [TestMethod]
     public void InvalidRuleReportsItsPath()
     {
         WithRuleDirectory(directory =>

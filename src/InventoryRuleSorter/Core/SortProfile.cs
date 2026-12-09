@@ -36,7 +36,10 @@ namespace InventoryRuleSorter
         Count = 9,
 
         /// <summary>Compares the order provided by the item registry.</summary>
-        RegistryOrder = 10
+        RegistryOrder = 10,
+
+        /// <summary>Compares the first matching group defined by the rule.</summary>
+        Group = 11
     }
 
     /// <summary>An immutable comparison step in a sorting profile.</summary>
@@ -59,6 +62,21 @@ namespace InventoryRuleSorter
         /// <param name="displayName">The name shown in the rule editor, or null to use the built-in label.</param>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a defined rule kind.</exception>
         public SortRule(RuleKind kind, bool descending, IEnumerable<string>? orderedValues, string? displayName)
+            : this(kind, descending, orderedValues, displayName, null)
+        {
+        }
+
+        /// <summary>Creates a rule that ranks items by the first matching group.</summary>
+        /// <param name="groups">Groups in priority order, with at least one group.</param>
+        /// <param name="descending">Whether to reverse the order of matched groups.</param>
+        /// <param name="displayName">The optional rule label.</param>
+        public SortRule(IEnumerable<RuleGroup> groups, bool descending = false, string? displayName = null)
+            : this(RuleKind.Group, descending, null, displayName, groups ?? throw new ArgumentNullException(nameof(groups)))
+        {
+        }
+
+        private SortRule(RuleKind kind, bool descending, IEnumerable<string>? orderedValues, string? displayName,
+            IEnumerable<RuleGroup>? groups)
         {
             if (!Enum.IsDefined(typeof(RuleKind), kind))
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown inventory sort rule kind.");
@@ -78,12 +96,28 @@ namespace InventoryRuleSorter
                 }
             }
             OrderedValues = values.AsReadOnly();
+            var groupList = new List<RuleGroup>(groups ?? Array.Empty<RuleGroup>());
+            if (kind == RuleKind.Group && (groupList.Count == 0 || groupList.Exists(group => group is null)))
+                throw new ArgumentException("A group rule requires at least one valid group.", nameof(groups));
+            Groups = groupList.AsReadOnly();
         }
 
         private readonly Dictionary<string, int> ranks;
 
         /// <summary>Explicit priorities, in ascending order.</summary>
         public IReadOnlyList<string> OrderedValues { get; }
+
+        /// <summary>Gets the match groups in priority order. Empty for field-based rules.</summary>
+        public IReadOnlyList<RuleGroup> Groups { get; }
+
+        internal SortRule WithDirection(bool descending) => new SortRule(Kind, descending, OrderedValues, DisplayName, Groups);
+
+        internal int GroupRank(ItemInfo item)
+        {
+            for (int i = 0; i < Groups.Count; i++)
+                if (Groups[i].Matches(item)) return i;
+            return int.MaxValue;
+        }
 
         internal int Rank(string key) => ranks.TryGetValue(key, out int rank) ? rank : int.MaxValue;
 

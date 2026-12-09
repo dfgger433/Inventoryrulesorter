@@ -89,6 +89,7 @@ namespace InventoryRuleSorter
                 RuleKind.Condition => CompareNumber(left.Condition, right.Condition, descending),
                 RuleKind.Count => CompareNumber(left.Count, right.Count, descending),
                 RuleKind.RegistryOrder => CompareNumber(left.RegistryOrder, right.RegistryOrder, descending),
+                RuleKind.Group => CompareRank(rule.GroupRank(left), rule.GroupRank(right), descending),
                 _ => throw new InvalidOperationException("Unknown inventory sort rule kind.")
             };
         }
