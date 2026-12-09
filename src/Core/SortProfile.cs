@@ -48,12 +48,24 @@ namespace InventoryRuleSorter
         /// <param name="orderedValues">Optional explicit priorities for text fields. Unlisted values follow listed values.</param>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a defined rule kind.</exception>
         public SortRule(RuleKind kind, bool descending = false, IEnumerable<string>? orderedValues = null)
+            : this(kind, descending, orderedValues, null)
+        {
+        }
+
+        /// <summary>Creates a named rule that compares the given metadata field.</summary>
+        /// <param name="kind">The metadata to compare.</param>
+        /// <param name="descending">Whether to reverse the order of items with known values.</param>
+        /// <param name="orderedValues">Optional explicit priorities for text fields.</param>
+        /// <param name="displayName">The name shown in the rule editor, or null to use the built-in label.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a defined rule kind.</exception>
+        public SortRule(RuleKind kind, bool descending, IEnumerable<string>? orderedValues, string? displayName)
         {
             if (!Enum.IsDefined(typeof(RuleKind), kind))
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown inventory sort rule kind.");
 
             Kind = kind;
             Descending = descending;
+            DisplayName = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim();
             var values = new List<string>();
             ranks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             if (orderedValues != null)
@@ -74,6 +86,9 @@ namespace InventoryRuleSorter
         public IReadOnlyList<string> OrderedValues { get; }
 
         internal int Rank(string key) => ranks.TryGetValue(key, out int rank) ? rank : int.MaxValue;
+
+        /// <summary>Gets the optional display label, independent of the comparison field.</summary>
+        public string? DisplayName { get; }
 
         /// <summary>Gets the metadata field this rule compares.</summary>
         public RuleKind Kind { get; }

@@ -21,17 +21,18 @@ dotnet build -c Release
 
 ## 手动编辑规则文件
 
-每个 JSON 对应一条规则，例如 `0001-category.json`。游戏启动时按文件名排序，数字前缀越小，规则优先级越高。添加或移除 JSON 可以启用或移除规则。空目录表示不用任何规则。手动修改后重启游戏读取。
+每个 JSON 对应一条规则，例如 `0001.json`。规则列表显示文件内的 `name`，缺省或留空时显示去掉 `.json` 的完整文件名。游戏启动时按文件名排序，数字前缀越小，规则优先级越高。添加或移除 JSON 可以启用或移除规则。空目录表示不用任何规则。手动修改后重启游戏读取。
 
 ```json
 {
+  "name": "医疗用品优先",
   "kind": "Category",
   "descending": false,
   "orderedValues": ["medical", "custom", "tool"]
 }
 ```
 
-`kind` 使用 [RuleKind](<src/Core/SortProfile.cs#L9>) 中的名称。`descending` 控制升序或降序。`orderedValues` 可省略，用于指定文本值的优先顺序。来源模组的值可以使用 CUCoreLib 提供的来源 ID。
+`name` 可自由命名。`kind` 决定比较方式，使用 [RuleKind](<src/Core/SortProfile.cs#L9>) 中的名称。`descending` 控制升序或降序。`orderedValues` 可省略，用于指定文本值的优先顺序。来源模组的值可以使用 CUCoreLib 提供的来源 ID。
 
 设置页保存时按当前优先级重写文件，并把上一组保存在同级的 `rules.bak/`。首次启动会在 `rules/` 中生成当前规则。已有旧版单文件配置时，首次启动会迁移其中的规则并保留旧文件。
 

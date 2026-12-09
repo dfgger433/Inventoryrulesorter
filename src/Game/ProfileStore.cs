@@ -23,7 +23,7 @@ internal static class ProfileStore
             if (Directory.Exists(directory)) return Load(directory);
             var profile = File.Exists(legacyPath) ? LoadLegacy(legacyPath) : SortProfile.Default;
             Save(directory, profile);
-            return profile;
+            return Load(directory);
         }
     }
 
@@ -34,7 +34,8 @@ internal static class ProfileStore
         {
             try
             {
-                rules.Add(ParseRule(JsonConvert.DeserializeObject<RuleDocument>(File.ReadAllText(path))));
+                var document = JsonConvert.DeserializeObject<RuleDocument>(File.ReadAllText(path));
+                rules.Add(ParseRule(document, Path.GetFileNameWithoutExtension(path)));
             }
             catch (Exception error) when (error is JsonException || error is InvalidDataException)
             {
@@ -59,12 +60,13 @@ internal static class ProfileStore
         return new SortProfile(rules);
     }
 
-    private static SortRule ParseRule(RuleDocument? rule)
+    private static SortRule ParseRule(RuleDocument? rule, string? fallbackName = null)
     {
         if (rule?.Kind == null || !Enum.TryParse(rule.Kind, true, out RuleKind kind) ||
             !string.Equals(kind.ToString(), rule.Kind, StringComparison.OrdinalIgnoreCase) || !Enum.IsDefined(typeof(RuleKind), kind))
             throw new InvalidDataException($"Unknown sort rule '{rule?.Kind}'.");
-        return new SortRule(kind, rule.Descending, rule.OrderedValues);
+        string? name = string.IsNullOrWhiteSpace(rule.Name) ? fallbackName : rule.Name;
+        return new SortRule(kind, rule.Descending, rule.OrderedValues, name);
     }
 
     internal static void Save(string directory, SortProfile profile)
@@ -81,9 +83,10 @@ internal static class ProfileStore
                 {
                     var rule = profile.Rules[i];
                     string position = (i + 1).ToString("D" + digits, CultureInfo.InvariantCulture);
-                    string filename = $"{position}-{rule.Kind.ToString().ToLowerInvariant()}.json";
+                    string filename = $"{position}.json";
                     var document = new RuleDocument
                     {
+                        Name = rule.DisplayName ?? rule.Kind.ToString(),
                         Kind = rule.Kind.ToString(),
                         Descending = rule.Descending,
                         OrderedValues = rule.OrderedValues.Count > 0 ? rule.OrderedValues.ToArray() : null,
@@ -125,6 +128,8 @@ internal static class ProfileStore
 
     private sealed class RuleDocument
     {
+        [JsonProperty("name")]
+        public string? Name { get; set; }
         [JsonProperty("kind")]
         public string? Kind { get; set; }
         [JsonProperty("descending")]

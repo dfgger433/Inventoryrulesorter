@@ -166,7 +166,7 @@ internal sealed class RuleEditor : IDisposable
         {
             SortRule rule = rules[i];
             float y = i * RowHeight + 2;
-            if (theme.Click(new Rect(2, y, 240, 28), $"{i + 1:00}   {RuleName(rule.Kind)}", selected: i == selection)) SelectRule(i);
+            if (theme.Click(new Rect(2, y, 240, 28), $"{i + 1:00}   {DisplayName(rule)}", selected: i == selection)) SelectRule(i);
             if (theme.Click(new Rect(247, y, 26, 28), "↑", enabled: i > 0, tooltip: T("Raise priority", "提高优先级"))) { MoveRule(i, i - 1); break; }
             if (theme.Click(new Rect(277, y, 26, 28), "↓", enabled: i + 1 < rules.Count, tooltip: T("Lower priority", "降低优先级"))) { MoveRule(i, i + 1); break; }
             if (theme.Click(new Rect(307, y, 26, 28), "×", tooltip: T("Remove rule", "移除规则")))
@@ -190,13 +190,13 @@ internal sealed class RuleEditor : IDisposable
         }
 
         SortRule rule = rules[selection];
-        GUI.Label(new Rect(411, 82, 390, 28), RuleName(rule.Kind), theme.Heading);
+        GUI.Label(new Rect(411, 82, 390, 28), DisplayName(rule), theme.Heading);
 
         GUI.Label(new Rect(411, 111, 111, 28), T("Direction", "排序方向"), theme.Body);
         if (theme.Click(new Rect(524, 111, 134, 27), T("↑ Ascending", "↑ 升序"), selected: !rule.Descending))
-            rules[selection] = new SortRule(rule.Kind, false, rule.OrderedValues);
+            rules[selection] = new SortRule(rule.Kind, false, rule.OrderedValues, rule.DisplayName);
         if (theme.Click(new Rect(664, 111, 134, 27), T("↓ Descending", "↓ 降序"), selected: rule.Descending))
-            rules[selection] = new SortRule(rule.Kind, true, rule.OrderedValues);
+            rules[selection] = new SortRule(rule.Kind, true, rule.OrderedValues, rule.DisplayName);
         if (!catalog.TryGetValue(rule.Kind, out List<Choice>? all))
         {
             GUI.Label(new Rect(411, 152, 385, 44), RuleDescription(rule.Kind), theme.Hint);
@@ -207,7 +207,7 @@ internal sealed class RuleEditor : IDisposable
         if (theme.Click(new Rect(680, 148, 118, 25), T("Use default", "使用默认")))
         {
             var defaultRule = SortProfile.Default.Rules.FirstOrDefault(value => value.Kind == rule.Kind);
-            rules[selection] = new SortRule(rule.Kind, rules[selection].Descending, defaultRule?.OrderedValues);
+            rules[selection] = new SortRule(rule.Kind, rule.Descending, defaultRule?.OrderedValues, rule.DisplayName);
             valueScroll = Vector2.zero;
             return;
         }
@@ -224,7 +224,7 @@ internal sealed class RuleEditor : IDisposable
         valueScroll = GUI.BeginScrollView(view, valueScroll, new Rect(0, 0, 367, count * 27f), false, count * 27f > view.height);
         bool changed = DrawValueRows(values, candidates, all);
         GUI.EndScrollView();
-        if (changed) rules[selection] = new SortRule(rule.Kind, rules[selection].Descending, values);
+        if (changed) rules[selection] = new SortRule(rule.Kind, rule.Descending, values, rule.DisplayName);
     }
 
     private bool DrawValueRows(List<string> values, List<Choice> candidates, List<Choice> all)
@@ -309,6 +309,8 @@ internal sealed class RuleEditor : IDisposable
     private static List<Choice> OrderChoices(Dictionary<string, Choice> choices) => choices.Values.OrderBy(choice => choice.Label, KeyComparer).ThenBy(choice => choice.Key, KeyComparer).ToList();
 
     private string T(string en, string zh) => chinese ? zh : en;
+
+    private string DisplayName(SortRule rule) => rule.DisplayName ?? RuleName(rule.Kind);
 
     private string RuleName(RuleKind kind) => kind switch
     {

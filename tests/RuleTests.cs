@@ -75,8 +75,8 @@ public sealed class RuleTests
             });
             ProfileStore.Save(directory, profile);
             Assert.AreEqual(2, Directory.GetFiles(directory, "*.json").Length);
-            string slots = Path.Combine(directory, "0001-equipmentslot.json");
-            string categories = Path.Combine(directory, "0002-category.json");
+            string slots = Path.Combine(directory, "0001.json");
+            string categories = Path.Combine(directory, "0002.json");
             File.Move(slots, Path.Combine(directory, "0003-equipmentslot.json"));
             File.WriteAllText(categories, "{\"kind\":\"Category\",\"orderedValues\":[\"medical\",\"tool\"]}");
             var updated = ProfileStore.LoadOrCreate(directory, legacy);
@@ -88,6 +88,32 @@ public sealed class RuleTests
             ProfileStore.Save(directory, new SortProfile(Array.Empty<SortRule>()));
             Assert.AreEqual(0, ProfileStore.LoadOrCreate(directory, legacy).Rules.Count);
             Assert.AreEqual(2, Directory.GetFiles(directory + ".bak", "*.json").Length);
+        });
+    }
+
+    [TestMethod]
+    public void RuleNameUsesJsonThenFilenameAndSurvivesSave()
+    {
+        WithRuleDirectory((directory, legacy) =>
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "0001-name.json"), "{\"name\":\"医疗用品优先\",\"kind\":\"Category\",\"orderedValues\":[\"medical\"]}");
+            File.WriteAllText(Path.Combine(directory, "0002-equipment.json"), "{\"kind\":\"EquipmentSlot\"}");
+            File.WriteAllText(Path.Combine(directory, "0003-weight.json"), "{\"name\":\"  \",\"kind\":\"Weight\"}");
+
+            var profile = ProfileStore.LoadOrCreate(directory, legacy);
+            Assert.AreEqual(RuleKind.Category, profile.Rules[0].Kind);
+            CollectionAssert.AreEqual(new[] { "医疗用品优先", "0002-equipment", "0003-weight" },
+                profile.Rules.Select(rule => rule.DisplayName).ToArray());
+            var input = new[] { Item("tool", "tool", null), Item("bandage", "medical", null) };
+            Assert.AreEqual("bandage", InventorySortApi.Sort(input, profile)[0].Id);
+
+            ProfileStore.Save(directory, profile);
+            CollectionAssert.AreEquivalent(new[] { "0001.json", "0002.json", "0003.json" },
+                Directory.GetFiles(directory).Select(Path.GetFileName).ToArray());
+            var reloaded = ProfileStore.LoadOrCreate(directory, legacy);
+            CollectionAssert.AreEqual(profile.Rules.Select(rule => rule.DisplayName).ToArray(),
+                reloaded.Rules.Select(rule => rule.DisplayName).ToArray());
         });
     }
 
