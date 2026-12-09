@@ -19,18 +19,21 @@ internal static class ProfileStore
     {
         var rules = new List<SortRule>();
         foreach (string path in Directory.EnumerateFiles(directory, "*.json").OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
-        {
-            try
-            {
-                var document = JsonConvert.DeserializeObject<RuleDocument>(File.ReadAllText(path));
-                rules.Add(ParseRule(document, Path.GetFileNameWithoutExtension(path)));
-            }
-            catch (Exception error) when (error is JsonException || error is InvalidDataException)
-            {
-                throw new InvalidDataException($"Invalid sort rule '{path}': {error.Message}", error);
-            }
-        }
+            rules.Add(ReadRule(path));
         return new SortProfile(rules);
+    }
+
+    internal static SortRule ReadRule(string path)
+    {
+        try
+        {
+            var document = JsonConvert.DeserializeObject<RuleDocument>(File.ReadAllText(path));
+            return ParseRule(document, Path.GetFileNameWithoutExtension(path));
+        }
+        catch (Exception error) when (error is JsonException || error is InvalidDataException)
+        {
+            throw new InvalidDataException($"Invalid sort rule '{path}': {error.Message}", error);
+        }
     }
 
     private static SortRule ParseRule(RuleDocument? rule, string? fallbackName = null)

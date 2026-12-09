@@ -19,16 +19,14 @@ if ($Build) {
     & (Join-Path $PSScriptRoot 'Build.ps1') -GameRoot $GameRoot -Configuration $Configuration
 }
 if (Get-Process -Name CasualtiesUnknown -ErrorAction SilentlyContinue) { throw 'Close the game before installation.' }
-if (!(Test-Path -LiteralPath (Join-Path $source 'InventoryRuleSorter.dll') -PathType Leaf) -or
-    !(Test-Path -LiteralPath (Join-Path $source 'rules') -PathType Container)) {
+if (!(Test-Path -LiteralPath (Join-Path $source 'InventoryRuleSorter.dll') -PathType Leaf)) {
     throw "Missing package at $source. Run Build.ps1 or pass -Build."
 }
 
-# An empty rules directory is a valid player preference, so preserve it too.
-$keepRules = Test-Path -LiteralPath (Join-Path $destination 'rules')
+# Rules belong to the player, including when installing an older package.
 foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse) {
     $relative = [IO.Path]::GetRelativePath($source, $file.FullName)
-    if ($keepRules -and ($relative -split '[\\/]')[0] -eq 'rules') { continue }
+    if (($relative -split '[\\/]')[0] -eq 'rules') { continue }
     $target = Join-Path $destination $relative
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
     Copy-Item -LiteralPath $file.FullName -Destination $target -Force

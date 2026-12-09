@@ -39,7 +39,7 @@ Debug 版支持按住 **Shift** 点击背包的 **Sort**，查看按当前规则
 
 `name` 可自由命名。`kind` 决定比较方式，使用 [RuleKind](<src/InventoryRuleSorter/Core/SortProfile.cs#L9>) 中的名称。`descending` 控制升序或降序。`orderedValues` 可省略，用于指定文本值的优先顺序。来源模组的值可以使用 CUCoreLib 提供的来源 ID。
 
-源码提供五个默认规则，位于项目的 [rules 目录](<rules/>)，构建时随包放到 DLL 同级。插件启动时只从安装目录的 `rules/` 读取规则。目录缺失或为空时保留物品原顺序。设置页保存时按当前优先级重写规则文件，并把上一组文件放到同级的 `rules.bak/`。
+发布包不附带规则文件。可手动在 DLL 同级创建 `rules/`，放入自定义 JSON，也可复制源码中的五个示例作为起点。插件启动时从该目录读取规则。目录缺失或为空时保留物品原顺序。设置页保存时按当前优先级重写规则文件，并把上一组文件放到同级的 `rules.bak/`。[源码规则示例](<rules/>)
 
 ## 给其他 Mod 的接口
 
@@ -58,10 +58,18 @@ var local = new SortProfile(new[] {
     new SortRule(RuleKind.Name),
 });
 var customOrder = InventorySortApi.Sort(myRows, row => row.SortMetadata, local);
+
+// 从自己 Mod 的目录读取规则，只应用到这次排序。
+var imported = InventorySortApi.LoadRuleDirectory(myRulesDirectory);
+var orderedRows = InventorySortApi.Sort(myRows, row => row.SortMetadata, imported);
+
+// 或者读取单条规则并自行组合。
+var categoryRule = InventorySortApi.LoadRuleFile(myRulePath);
+var singleRuleProfile = new SortProfile(new[] { categoryRule });
 ```
 
-`GameItemCatalog.TryGetItem` 可按 ID 查定义，`Describe` 可读取游戏内实例的当前耐久。`SetCurrentProfile` 更新本次进程的共享规则。背包设置页负责将玩家配置写到磁盘。排序返回新列表并保留平局项的输入顺序。
+`LoadRuleFile` 读取单个 JSON。`LoadRuleDirectory` 按文件名加载指定目录的规则。两者只读取文件，调用方可将结果用于自己的排序。`GameItemCatalog.TryGetItem` 可按 ID 查定义，`Describe` 可读取游戏内实例的当前耐久。`SetCurrentProfile` 更新本次进程的共享规则。背包设置页负责将玩家配置写到磁盘。排序返回新列表并保留平局项的输入顺序。
 
 ## 规则移植
 
-本项目参考本地 InventoryBogoSorter 的优先级序列、反转和稳定比较机制。名称、ID、来源、耐久和数量分别有对应规则。类别和装备位置使用游戏自带的 `category`、`wearSlotId`。随包规则包含 `medical`、`custom`、`hat`、`outertorso` 等。来源取自 CUCoreLib 的物品归属和 BepInEx 的显示名，并留出稳定来源 ID 供跨语言配置。缺少的元数据按规则的缺失值处理。Minecraft 特有的矿辞和 NBT 无对应游戏数据。数量适用于调用方提供的堆栈或分组元数据。
+本项目参考本地 InventoryBogoSorter 的优先级序列、反转和稳定比较机制。名称、ID、来源、耐久和数量分别有对应规则。类别和装备位置使用游戏自带的 `category`、`wearSlotId`。源码示例规则包含 `medical`、`custom`、`hat`、`outertorso` 等。来源取自 CUCoreLib 的物品归属和 BepInEx 的显示名，并留出稳定来源 ID 供跨语言配置。缺少的元数据按规则的缺失值处理。Minecraft 特有的矿辞和 NBT 无对应游戏数据。数量适用于调用方提供的堆栈或分组元数据。

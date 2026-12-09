@@ -20,8 +20,6 @@ $previous = Join-Path $staging 'previous'
 $output = Join-Path $staging 'InventoryRuleSorter'
 $project = Join-Path $root 'src/InventoryRuleSorter/InventoryRuleSorter.csproj'
 $tests = Join-Path $root 'tests/InventoryRuleSorter.Tests.csproj'
-$ruleFiles = @(Get-ChildItem -LiteralPath (Join-Path $root 'rules') -Filter '*.json' -File)
-if ($ruleFiles.Count -eq 0) { throw 'The release package requires default rule JSON files.' }
 
 try {
     & dotnet build $project -c $Configuration -o $output "-p:GameRoot=$GameRoot" --nologo
@@ -30,7 +28,9 @@ try {
     if ($LASTEXITCODE) { throw "Tests failed with exit code $LASTEXITCODE." }
 
     $required = @('InventoryRuleSorter.dll', 'README.md', 'docs/MATERIAL-PACK-STRUCTURE.md')
-    foreach ($file in $ruleFiles) { $required += "rules/$($file.Name)" }
+    if (Test-Path -LiteralPath (Join-Path $output 'rules')) {
+        throw 'The package must exclude external sort rules.'
+    }
     foreach ($pack in 'default', 'modernity_dark') {
         $required += "resourcepacks/$pack/pack.json"
         $required += "resourcepacks/$pack/assets/inventoryrulesorter/textures/gui/editor/controls.png"

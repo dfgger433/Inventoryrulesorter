@@ -92,7 +92,7 @@ public sealed class RuleTests
     }
 
     [TestMethod]
-    public void RuleNameUsesJsonThenFilenameAndSurvivesSave()
+    public void ExternalRulesUseJsonNameThenFilenameAndSurviveSave()
     {
         WithRuleDirectory(directory =>
         {
@@ -101,7 +101,12 @@ public sealed class RuleTests
             File.WriteAllText(Path.Combine(directory, "0002-equipment.json"), "{\"kind\":\"EquipmentSlot\"}");
             File.WriteAllText(Path.Combine(directory, "0003-weight.json"), "{\"name\":\"  \",\"kind\":\"Weight\"}");
 
-            var profile = ProfileStore.Load(directory);
+            var active = InventorySortApi.CurrentProfile;
+            var singleRule = InventorySortApi.LoadRuleFile(Path.Combine(directory, "0002-equipment.json"));
+            Assert.AreEqual(RuleKind.EquipmentSlot, singleRule.Kind);
+            Assert.AreEqual("0002-equipment", singleRule.DisplayName);
+            var profile = InventorySortApi.LoadRuleDirectory(directory);
+            Assert.AreSame(active, InventorySortApi.CurrentProfile);
             Assert.AreEqual(RuleKind.Category, profile.Rules[0].Kind);
             CollectionAssert.AreEqual(new[] { "医疗用品优先", "0002-equipment", "0003-weight" },
                 profile.Rules.Select(rule => rule.DisplayName).ToArray());
@@ -136,9 +141,9 @@ public sealed class RuleTests
     }
 
     [TestMethod]
-    public void PackagedRulesLoadInPriorityOrder()
+    public void SourceExamplesLoadInPriorityOrder()
     {
-        var profile = ProfileStore.Load(Path.Combine(AppContext.BaseDirectory, "rules"));
+        var profile = InventorySortApi.LoadRuleDirectory(Path.Combine(AppContext.BaseDirectory, "rules"));
         CollectionAssert.AreEqual(new[] { RuleKind.Category, RuleKind.EquipmentSlot, RuleKind.ModName, RuleKind.Name, RuleKind.Id },
             profile.Rules.Select(rule => rule.Kind).ToArray());
         CollectionAssert.Contains(profile.Rules[0].OrderedValues.ToArray(), "medical");

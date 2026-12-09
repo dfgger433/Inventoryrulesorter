@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 
 namespace InventoryRuleSorter
@@ -28,6 +29,20 @@ namespace InventoryRuleSorter
         /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
         public static void SetCurrentProfile(SortProfile profile) =>
             CurrentProfile = profile ?? throw new ArgumentNullException(nameof(profile));
+
+        /// <summary>Reads a single JSON rule from a caller-supplied path.</summary>
+        /// <param name="filePath">Absolute path or a path relative to the current working directory.</param>
+        /// <returns>The parsed rule. If its display name is blank, the file stem is used.</returns>
+        /// <exception cref="IOException">The file could not be read.</exception>
+        /// <exception cref="InvalidDataException">The file does not define a valid rule.</exception>
+        public static SortRule LoadRuleFile(string filePath) => ProfileStore.ReadRule(filePath);
+
+        /// <summary>Reads JSON rules in file-name order into a profile that can be applied to a sort.</summary>
+        /// <param name="directoryPath">Directory containing individual rule files. Subdirectories are ignored.</param>
+        /// <returns>The loaded profile, or an empty profile if the directory is missing or empty.</returns>
+        /// <exception cref="IOException">A file could not be read.</exception>
+        /// <exception cref="InvalidDataException">A file does not define a valid rule.</exception>
+        public static SortProfile LoadRuleDirectory(string directoryPath) => ProfileStore.Load(directoryPath);
 
         /// <summary>Sorts inventory metadata without mutating the source.</summary>
         /// <param name="items">The item metadata to sort.</param>
