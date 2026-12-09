@@ -57,7 +57,10 @@ namespace InventoryRuleSorter
         LiquidTotal = 16,
 
         /// <summary>Compares liquid container capacity.</summary>
-        LiquidCapacity = 17
+        LiquidCapacity = 17,
+
+        /// <summary>Groups containers by liquid qualities, then compares their liquid IDs.</summary>
+        LiquidContents = 18
     }
 
     /// <summary>An immutable comparison step in a sorting profile.</summary>

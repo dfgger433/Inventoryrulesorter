@@ -346,6 +346,7 @@ internal sealed class RuleEditor : IDisposable
         RuleKind.BatteryMaxCharge => T("Battery capacity", "电池容量"),
         RuleKind.LiquidTotal => T("Liquid amount", "液体总量"),
         RuleKind.LiquidCapacity => T("Liquid capacity", "液体容量"),
+        RuleKind.LiquidContents => T("Liquid contents", "液体内容排序"),
         _ => kind.ToString()
     };
 
@@ -353,6 +354,7 @@ internal sealed class RuleEditor : IDisposable
     {
         RuleKind.Condition => T("Compares current condition where the inventory provides it.", "当库存提供当前状态时，按该状态排序。"),
         RuleKind.Count => T("Compares quantities where the inventory provides them.", "当库存提供数量时，按数量排序。"),
+        RuleKind.LiquidContents => T("Groups liquids by crafting quality, then by liquid ID.", "先按液体制作性质归类，再按液体 ID 排序。"),
         _ => T("Items with the same value are compared by the next rule.", "数值相同的物品按下一条规则比较。")
     };
 

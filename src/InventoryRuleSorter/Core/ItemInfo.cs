@@ -75,6 +75,8 @@ namespace InventoryRuleSorter
             BatteryMaxCharge = FiniteOrMissing(batteryMaxCharge);
             BatteryType = batteryType ?? string.Empty;
             LiquidContents = SnapshotLiquids(liquidContents);
+            LiquidTypeIds = LiquidContents.Count == 0 ? Array.Empty<string>() :
+                Array.AsReadOnly(LiquidContents.Keys.OrderBy(id => id, StringComparer.OrdinalIgnoreCase).ToArray());
             LiquidTotal = FiniteOrMissing(liquidTotal ?? (liquidContents == null ? null : LiquidContents.Values.Sum()));
             LiquidCapacity = FiniteOrMissing(liquidCapacity);
         }
@@ -168,6 +170,31 @@ namespace InventoryRuleSorter
 
         /// <summary>Gets liquid IDs and amounts currently in a container.</summary>
         public IReadOnlyDictionary<string, double> LiquidContents { get; }
+
+        /// <summary>Gets the distinct crafting quality IDs of the contained liquids in canonical order.</summary>
+        public IReadOnlyList<string> LiquidQualities { get; private set; } = Array.Empty<string>();
+
+        internal IReadOnlyList<string> LiquidTypeIds { get; }
+
+        /// <summary>Returns a snapshot with the qualities of its current positive-volume liquid components.</summary>
+        /// <param name="resolve">Looks up quality IDs for one liquid ID. A null or empty result means no known quality.</param>
+        /// <returns>Item metadata with the resolved qualities, independent of subsequent registry changes.</returns>
+        public ItemInfo WithLiquidQualities(Func<string, IEnumerable<string>?> resolve)
+        {
+            if (resolve == null) throw new ArgumentNullException(nameof(resolve));
+            if (LiquidTypeIds.Count == 0) return this;
+            var qualities = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string liquidId in LiquidTypeIds)
+            {
+                var ids = resolve(liquidId);
+                if (ids == null) continue;
+                foreach (string id in ids)
+                    if (!string.IsNullOrWhiteSpace(id)) qualities.Add(id.Trim());
+            }
+            var copy = (ItemInfo)MemberwiseClone();
+            copy.LiquidQualities = Array.AsReadOnly(qualities.ToArray());
+            return copy;
+        }
 
         private static readonly IReadOnlyDictionary<string, double> EmptyQualities =
             new System.Collections.ObjectModel.ReadOnlyDictionary<string, double>(new Dictionary<string, double>());

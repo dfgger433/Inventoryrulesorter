@@ -284,6 +284,19 @@ public sealed class RuleTests
     }
 
     [TestMethod]
+    public void PackagedLiquidRuleGroupsDifferentWaterTypesBeforeComparingIds()
+    {
+        var candidate = InventorySortApi.LoadRuleFile(Path.Combine(AppContext.BaseDirectory, "rule-candidates", "0022.json"));
+        var profile = new SortProfile(new[] { candidate });
+        ItemInfo Bottle(string id) => Item(id, null, null)
+            .WithRuntimeState(liquidContents: new[] { new KeyValuePair<string, double>(id, 100) })
+            .WithLiquidQualities(liquid => liquid == "disinfectant" ? new[] { "disinfectant" } : new[] { "water" });
+
+        var result = InventorySortApi.Sort(new[] { Bottle("water"), Bottle("disinfectant"), Bottle("carbonatedwater") }, profile);
+        CollectionAssert.AreEqual(new[] { "disinfectant", "carbonatedwater", "water" }, result.Select(item => item.Id).ToArray());
+    }
+
+    [TestMethod]
     public void LiquidContentsComparesAllMixtureQualitiesThenComponentsAndLeavesTiesToNextRule()
     {
         var jug = Container("jug", 500, ("water", 10), ("alcohol", 200), ("juice", 0));

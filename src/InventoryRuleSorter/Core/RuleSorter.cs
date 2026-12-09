@@ -96,8 +96,35 @@ namespace InventoryRuleSorter
                 RuleKind.BatteryMaxCharge => CompareNumber(left.BatteryMaxCharge, right.BatteryMaxCharge, descending),
                 RuleKind.LiquidTotal => CompareNumber(left.LiquidTotal, right.LiquidTotal, descending),
                 RuleKind.LiquidCapacity => CompareNumber(left.LiquidCapacity, right.LiquidCapacity, descending),
+                RuleKind.LiquidContents => CompareLiquidContents(left, right, descending),
                 _ => throw new InvalidOperationException("Unknown inventory sort rule kind.")
             };
+        }
+
+        private static int CompareLiquidContents(ItemInfo left, ItemInfo right, bool descending)
+        {
+            int state = LiquidStateRank(left).CompareTo(LiquidStateRank(right));
+            if (state != 0) return state;
+            if (descending) (left, right) = (right, left);
+            int quality = CompareIds(left.LiquidQualities, right.LiquidQualities);
+            return quality != 0 ? quality : CompareIds(left.LiquidTypeIds, right.LiquidTypeIds);
+        }
+
+        private static int LiquidStateRank(ItemInfo item)
+        {
+            if (item.LiquidQualities.Count > 0) return 0;
+            if (item.LiquidTypeIds.Count > 0) return 1;
+            return item.LiquidTotal == 0 ? 2 : 3;
+        }
+
+        private static int CompareIds(IReadOnlyList<string> left, IReadOnlyList<string> right)
+        {
+            for (int i = 0; i < Math.Min(left.Count, right.Count); i++)
+            {
+                int comparison = StringComparer.OrdinalIgnoreCase.Compare(left[i], right[i]);
+                if (comparison != 0) return comparison;
+            }
+            return left.Count.CompareTo(right.Count);
         }
 
         private static int CompareMod(ItemInfo left, ItemInfo right, SortRule rule)

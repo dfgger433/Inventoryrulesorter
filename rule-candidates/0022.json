@@ -1,0 +1,5 @@
+{
+  "name": "液体内容排序（同性质优先）",
+  "kind": "LiquidContents",
+  "descending": false
+}

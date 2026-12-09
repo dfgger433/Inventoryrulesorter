@@ -41,6 +41,7 @@
 | `AmmoMaxRounds` | 当前供弹配置的总容量，枪械计入膛内位置 | 省略 |
 | `BatteryCharge` | 当前电量，使用原版电量单位 | 省略 |
 | `BatteryMaxCharge` | 电池满电容量，使用原版电量单位 | 省略 |
+| `LiquidContents` | 先比较实际液体的制作性质，再比较液体成分 ID | 省略 |
 | `LiquidTotal` | 当前液体总量，单位为毫升 | 省略 |
 | `LiquidCapacity` | 液体容器容量，单位为毫升 | 省略 |
 
@@ -57,6 +58,14 @@
   "orderedValues": ["medical", "tool"]
 }
 ```
+
+### 液体内容排序
+
+在背包设置中添加 **液体内容排序（同性质优先）**。要让不同容器装着的同性质液体排在一起，把它移到容器名称、物品 ID 等规则之前。[随包候选](<../rule-candidates/0022.json>)
+
+`LiquidContents` 读取物品实例中含量大于零的液体。每种成分的制作性质来自液体注册定义的 `qualities`。例如，清水 `water` 和碳酸水 `carbonatedwater` 都具有 `water` 性质，会排在同一组。混合液取全部成分的性质并集，先将去重后的性质 ID 按字典序比较，同组再比较去重后的液体 ID 序列。比较忽略大小写，成分加入次序和毫升数均不影响结果。同配方的容器要按量细分，可把 `LiquidTotal` 放到下一条。
+
+带有已知性质的液体排在前面，随后是仅有成分 ID 的液体、已知空容器、缺少成分数据的物品。降序反转各组内部的比较方向。其他 Mod 可直接用 `GameItemCatalog.Sort` 排序实际物品实例；自行构造元数据时，可在 `WithRuntimeState(liquidContents: ...)` 后调用 `WithLiquidQualities`，按成分 ID 提供性质 ID 集合。
 
 ## 按自定义分组排序
 

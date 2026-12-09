@@ -86,7 +86,7 @@ public static class GameItemCatalog
         string? ammoType = gun ? gun.ammoType.ToString() : ammo ? ammo.ammoType.ToString() : null;
         var batteryDefinition = (info ?? custom) as BatteryInfo;
         var liquidDefinition = (info ?? custom) as LiquidItemInfo;
-        return snapshot.WithRuntimeState(
+        var state = snapshot.WithRuntimeState(
             ammoRounds: ammoRounds,
             ammoMaxRounds: ammoMaxRounds,
             ammoType: ammoType,
@@ -97,6 +97,17 @@ public static class GameItemCatalog
             liquidCapacity: liquid ? liquidDefinition?.capacity : null,
             liquidContents: (liquid ? liquid.stack : null)?.Where(stack => stack != null)
                 .Select(stack => new KeyValuePair<string, double>(stack.liquidId, stack.amount)));
+        return liquid ? state.WithLiquidQualities(ReadLiquidQualities) : state;
+    }
+
+    private static IEnumerable<string>? ReadLiquidQualities(string id)
+    {
+        LiquidType? type = null;
+        Liquids.Registry?.TryGetValue(id, out type);
+        var qualities = type?.qualities;
+        if ((qualities == null || qualities.Count == 0) && LiquidRegistry.TryGetCustomInfo(id, out var custom))
+            qualities = custom?.qualities;
+        return qualities?.Where(quality => quality != null).Select(quality => quality.id);
     }
 
     /// <summary>Sorts a snapshot of live items without changing the inventory.</summary>
