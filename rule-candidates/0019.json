@@ -1,0 +1,5 @@
+{
+  "name": "弹药容量排序",
+  "kind": "AmmoMaxRounds",
+  "descending": true
+}

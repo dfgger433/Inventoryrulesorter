@@ -1,0 +1,8 @@
+{
+  "name": "弹药状态",
+  "kind": "Group",
+  "groups": [
+    { "name": "有弹药", "match": { "HasAmmo": ["true"] } },
+    { "name": "无弹药", "match": { "HasAmmo": ["false"] } }
+  ]
+}

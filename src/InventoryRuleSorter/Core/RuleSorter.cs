@@ -90,6 +90,12 @@ namespace InventoryRuleSorter
                 RuleKind.Count => CompareNumber(left.Count, right.Count, descending),
                 RuleKind.RegistryOrder => CompareNumber(left.RegistryOrder, right.RegistryOrder, descending),
                 RuleKind.Group => CompareRank(rule.GroupRank(left), rule.GroupRank(right), descending),
+                RuleKind.AmmoRounds => CompareNumber(left.AmmoRounds, right.AmmoRounds, descending),
+                RuleKind.AmmoMaxRounds => CompareNumber(left.AmmoMaxRounds, right.AmmoMaxRounds, descending),
+                RuleKind.BatteryCharge => CompareNumber(left.BatteryCharge, right.BatteryCharge, descending),
+                RuleKind.BatteryMaxCharge => CompareNumber(left.BatteryMaxCharge, right.BatteryMaxCharge, descending),
+                RuleKind.LiquidTotal => CompareNumber(left.LiquidTotal, right.LiquidTotal, descending),
+                RuleKind.LiquidCapacity => CompareNumber(left.LiquidCapacity, right.LiquidCapacity, descending),
                 _ => throw new InvalidOperationException("Unknown inventory sort rule kind.")
             };
         }

@@ -41,6 +41,17 @@ namespace InventoryRuleSorter
             IEnumerable<string>? tags = null,
             bool? wearable = null,
             IEnumerable<KeyValuePair<string, double>>? craftingQualities = null)
+            : this(id, name, modName, isVanilla, category, equipmentSlot, weight, value, condition,
+                count, registryOrder, modId, tags, wearable, craftingQualities, null, null, null, null, null, null, null, null, null)
+        {
+        }
+
+        private ItemInfo(string? id, string? name, string? modName, bool isVanilla, string? category,
+            string? equipmentSlot, double? weight, int? value, double? condition, int? count, int? registryOrder,
+            string? modId, IEnumerable<string>? tags, bool? wearable, IEnumerable<KeyValuePair<string, double>>? craftingQualities,
+            int? ammoRounds, int? ammoMaxRounds, string? ammoType, double? batteryCharge, double? batteryMaxCharge,
+            string? batteryType, double? liquidTotal, double? liquidCapacity,
+            IEnumerable<KeyValuePair<string, double>>? liquidContents)
         {
             CraftingQualities = SnapshotQualities(craftingQualities);
             ModId = modId ?? string.Empty;
@@ -57,6 +68,15 @@ namespace InventoryRuleSorter
             Condition = FiniteOrMissing(condition);
             Count = count;
             RegistryOrder = registryOrder;
+            AmmoRounds = ammoRounds;
+            AmmoMaxRounds = ammoMaxRounds;
+            AmmoType = ammoType ?? string.Empty;
+            BatteryCharge = FiniteOrMissing(batteryCharge);
+            BatteryMaxCharge = FiniteOrMissing(batteryMaxCharge);
+            BatteryType = batteryType ?? string.Empty;
+            LiquidContents = SnapshotLiquids(liquidContents);
+            LiquidTotal = FiniteOrMissing(liquidTotal ?? (liquidContents == null ? null : LiquidContents.Values.Sum()));
+            LiquidCapacity = FiniteOrMissing(liquidCapacity);
         }
         /// <summary>Gets the game's item identifier.</summary>
         public string Id { get; }
@@ -100,8 +120,54 @@ namespace InventoryRuleSorter
         /// <summary>Gets the stack or group count, if available.</summary>
         public int? Count { get; }
 
+        /// <summary>Creates a copy with runtime component state supplied by the game adapter.</summary>
+        /// <param name="ammoRounds">Loaded ammunition rounds.</param>
+        /// <param name="ammoMaxRounds">Maximum ammunition rounds.</param>
+        /// <param name="ammoType">Ammunition type ID.</param>
+        /// <param name="batteryCharge">Current battery charge.</param>
+        /// <param name="batteryMaxCharge">Maximum battery charge.</param>
+        /// <param name="batteryType">Battery type ID.</param>
+        /// <param name="liquidTotal">Total liquid amount.</param>
+        /// <param name="liquidCapacity">Liquid container capacity.</param>
+        /// <param name="liquidContents">Liquid IDs and amounts.</param>
+        /// <returns>A metadata snapshot containing the supplied runtime state.</returns>
+        public ItemInfo WithRuntimeState(int? ammoRounds = null, int? ammoMaxRounds = null, string? ammoType = null,
+            double? batteryCharge = null, double? batteryMaxCharge = null, string? batteryType = null,
+            double? liquidTotal = null, double? liquidCapacity = null,
+            IEnumerable<KeyValuePair<string, double>>? liquidContents = null) =>
+            new ItemInfo(Id, Name, ModName, IsVanilla, Category, EquipmentSlot, Weight, Value, Condition, Count,
+                RegistryOrder, ModId, Tags, Wearable, CraftingQualities, ammoRounds, ammoMaxRounds, ammoType,
+                batteryCharge, batteryMaxCharge, batteryType, liquidTotal, liquidCapacity, liquidContents);
+
         /// <summary>Gets the item's position in the source registry, if available.</summary>
         public int? RegistryOrder { get; }
+
+        /// <summary>Gets loaded ammunition rounds, if this item is an ammunition component.</summary>
+        public int? AmmoRounds { get; }
+
+        /// <summary>Gets the maximum ammunition rounds, if available.</summary>
+        public int? AmmoMaxRounds { get; }
+
+        /// <summary>Gets the ammunition type identifier, if available.</summary>
+        public string AmmoType { get; }
+
+        /// <summary>Gets the current battery charge in charge units, if available.</summary>
+        public double? BatteryCharge { get; }
+
+        /// <summary>Gets the maximum battery charge in charge units, if available.</summary>
+        public double? BatteryMaxCharge { get; }
+
+        /// <summary>Gets the battery type identifier, if available.</summary>
+        public string BatteryType { get; }
+
+        /// <summary>Gets the total liquid amount in a container, if available.</summary>
+        public double? LiquidTotal { get; }
+
+        /// <summary>Gets the liquid container capacity, if available.</summary>
+        public double? LiquidCapacity { get; }
+
+        /// <summary>Gets liquid IDs and amounts currently in a container.</summary>
+        public IReadOnlyDictionary<string, double> LiquidContents { get; }
 
         private static readonly IReadOnlyDictionary<string, double> EmptyQualities =
             new System.Collections.ObjectModel.ReadOnlyDictionary<string, double>(new Dictionary<string, double>());
@@ -119,6 +185,20 @@ namespace InventoryRuleSorter
                     result[id] = quality.Value;
             }
             return result.Count == 0 ? EmptyQualities : new System.Collections.ObjectModel.ReadOnlyDictionary<string, double>(result);
+        }
+
+        private static IReadOnlyDictionary<string, double> SnapshotLiquids(IEnumerable<KeyValuePair<string, double>>? contents)
+        {
+            if (contents == null) return EmptyQualities;
+            var amounts = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in contents)
+            {
+                if (string.IsNullOrWhiteSpace(entry.Key) || entry.Value <= 0 || !FiniteOrMissing(entry.Value).HasValue) continue;
+                string id = entry.Key.Trim();
+                amounts.TryGetValue(id, out double previous);
+                if (FiniteOrMissing(previous + entry.Value) is double total) amounts[id] = total;
+            }
+            return amounts.Count == 0 ? EmptyQualities : new System.Collections.ObjectModel.ReadOnlyDictionary<string, double>(amounts);
         }
 
         private static double? FiniteOrMissing(double? value) =>

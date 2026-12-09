@@ -39,7 +39,25 @@ namespace InventoryRuleSorter
         RegistryOrder = 10,
 
         /// <summary>Compares the first matching group defined by the rule.</summary>
-        Group = 11
+        Group = 11,
+
+        /// <summary>Compares loaded ammunition rounds.</summary>
+        AmmoRounds = 12,
+
+        /// <summary>Compares maximum ammunition rounds.</summary>
+        AmmoMaxRounds = 13,
+
+        /// <summary>Compares current battery charge.</summary>
+        BatteryCharge = 14,
+
+        /// <summary>Compares maximum battery charge.</summary>
+        BatteryMaxCharge = 15,
+
+        /// <summary>Compares total liquid amount in a container.</summary>
+        LiquidTotal = 16,
+
+        /// <summary>Compares liquid container capacity.</summary>
+        LiquidCapacity = 17
     }
 
     /// <summary>An immutable comparison step in a sorting profile.</summary>

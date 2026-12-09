@@ -59,7 +59,7 @@
 
 液体性质来自 `Liquids.Registry` 的 `LiquidType.qualities`。液体容器的实时内容来自 `WaterContainerItem.stack`，因此静态物品排序读取 `ItemInfo.qualities`，液体容器内容需要结合实例状态判断。
 
-其他可用于分类的运行时信息包括 `Container.itemCount`、`Container.tagRestriction`、`BatteryItem.batteryType`、`BatteryItem.preset`、`AmmoScript.itemType`、`AmmoScript.ammoType`、`AmmoScript.rounds`、`AmmoScript.maxRounds` 和 `LightItem` 组件。它们需要读取具体物品实例或预制体，不会自动写入当前静态规则字段。
+其他可用于分类的运行时信息包括 `Container.itemCount`、`Container.tagRestriction`、`BatteryItem.batteryType`、`BatteryItem.preset`、`AmmoScript.itemType`、`AmmoScript.ammoType`、`AmmoScript.rounds`、`AmmoScript.maxRounds`、枪械的 `roundsInMag`、`magCapacity`、`roundInChamber` 和 `LightItem` 组件。当前适配层会把弹药余量、电池电量、液体总量、容量和液体 ID 写入 `ItemInfo`。弹药枪械的余量包含弹匣余量和膛内的一发。容器内普通子物品不展开。
 
 ## 已加入的候选规则
 

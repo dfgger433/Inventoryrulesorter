@@ -71,7 +71,32 @@ public static class GameItemCatalog
         global::ItemInfo? info = null;
         Item.GlobalItems?.TryGetValue(id, out info);
         bool registered = ItemRegistry.TryGetCustomInfo(id, out var custom);
-        return Describe(id, info ?? custom, registered, condition: item.condition);
+        var snapshot = Describe(id, info ?? custom, registered, condition: item.condition);
+        var ammo = item.GetComponent<AmmoScript>();
+        var gun = item.GetComponent<GunScript>();
+        var battery = item.GetComponent<BatteryItem>();
+        var liquid = item.GetComponent<WaterContainerItem>();
+        if (!ammo && !gun && !battery && !liquid && (info ?? custom) is not BatteryInfo) return snapshot;
+
+        bool hasGunFeed = gun && (gun.feedType == GunScript.FeedType.Direct || gun.hasMag);
+        int? ammoRounds = gun ? (hasGunFeed ? gun.roundsInMag : 0) + (gun.roundInChamber == GunScript.RoundInChamber.Round ? 1 : 0)
+            : ammo ? (ammo.itemType == AmmoScript.AmmoItemType.Round ? 1 : ammo.rounds) : null;
+        int? ammoMaxRounds = gun ? (hasGunFeed ? gun.magCapacity : 0) + 1
+            : ammo ? (ammo.itemType == AmmoScript.AmmoItemType.Round ? 1 : ammo.maxRounds) : null;
+        string? ammoType = gun ? gun.ammoType.ToString() : ammo ? ammo.ammoType.ToString() : null;
+        var batteryDefinition = (info ?? custom) as BatteryInfo;
+        var liquidDefinition = (info ?? custom) as LiquidItemInfo;
+        return snapshot.WithRuntimeState(
+            ammoRounds: ammoRounds,
+            ammoMaxRounds: ammoMaxRounds,
+            ammoType: ammoType,
+            batteryCharge: battery ? (battery.hasBattery ? item.condition * battery.maxCharge : 0)
+                : batteryDefinition != null ? item.condition * batteryDefinition.maxCharge : null,
+            batteryMaxCharge: battery ? (battery.hasBattery ? battery.maxCharge : null) : batteryDefinition?.maxCharge,
+            batteryType: battery ? battery.batteryType : batteryDefinition != null ? id : null,
+            liquidCapacity: liquid ? liquidDefinition?.capacity : null,
+            liquidContents: (liquid ? liquid.stack : null)?.Where(stack => stack != null)
+                .Select(stack => new KeyValuePair<string, double>(stack.liquidId, stack.amount)));
     }
 
     /// <summary>Sorts a snapshot of live items without changing the inventory.</summary>

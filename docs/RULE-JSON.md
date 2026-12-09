@@ -37,6 +37,12 @@
 | `Condition` | 实例耐久状态 | 省略 |
 | `Count` | 调用方提供的堆叠或分组数量 | 省略 |
 | `RegistryOrder` | 注册顺序 | 省略 |
+| `AmmoRounds` | 当前弹药余量，单位为发 | 省略 |
+| `AmmoMaxRounds` | 当前供弹配置的总容量，枪械计入膛内位置 | 省略 |
+| `BatteryCharge` | 当前电量，使用原版电量单位 | 省略 |
+| `BatteryMaxCharge` | 电池满电容量，使用原版电量单位 | 省略 |
+| `LiquidTotal` | 当前液体总量，单位为毫升 | 省略 |
+| `LiquidCapacity` | 液体容器容量，单位为毫升 | 省略 |
 
 文本比较忽略大小写。列出的值排在未列出的值前面。升序按数组从前到后排名，降序反转已列出的值。未列出的文本按常规文本顺序比较。缺失值在两种方向下都排在末尾。
 
@@ -56,7 +62,11 @@
 
 `kind` 写为 `Group`。`groups` 按优先级排列，每组包含非空的 `name` 和 `match`。`match` 至少包含一个字段，每个字段的值都是非空字符串数组。
 
-支持 `Id`、`Name`、`Category`、`EquipmentSlot`、`ModId`、`ModName`、`Tag`、`Quality`。其中 `Tag` 匹配物品的任意一个标签，`Quality` 匹配制作性质 ID，`ModId` 匹配稳定来源 ID。多个字段必须同时满足。同一字段的数组中匹配任意一个值即可。匹配使用忽略大小写的完整文本。
+支持 `Id`、`Name`、`Category`、`EquipmentSlot`、`ModId`、`ModName`、`Tag`、`Quality`、`AmmoType`、`BatteryType`、`Liquid`。支持状态字段 `AmmoRounds`、`AmmoMaxRounds`、`BatteryCharge`、`BatteryMaxCharge`、`LiquidTotal`、`LiquidCapacity`，以及 `HasAmmo`、`HasBattery`、`HasLiquid`。其中 `Tag` 匹配物品的任意一个标签，`Quality` 匹配制作性质 ID，`Liquid` 匹配容器里的液体 ID，`ModId` 匹配稳定来源 ID。多个字段必须同时满足。同一字段的数组中匹配任意一个值即可。匹配使用忽略大小写的完整文本。
+
+运行时状态字段只对带有对应组件的活跃物品实例有值。定义表或静态目录可能没有弹药余量、电池电量和液体内容。弹药枪械把弹匣余量与膛内已上膛的一发合并为 `AmmoRounds`，弹匣本身读取 `AmmoScript.rounds`。电量按当前状态乘电池容量计算，支持独立电池；未装电池的设备电量为 0，容量缺失。液体按 `WaterContainerItem.stack` 中的液体 ID 与毫升数记录，同 ID 合并求和。普通容器的子物品不读取。
+
+`AmmoRounds`、`AmmoMaxRounds`、`BatteryCharge`、`BatteryMaxCharge`、`LiquidTotal`、`LiquidCapacity` 也可直接作为 `kind` 做数值排序，未知值在末尾。分组中数值用精确匹配字符串（如 `["0"]`），布尔值用 `["true"]` / `["false"]`。`HasAmmo` 表示余量大于 0，`HasBattery` 表示已装电池或独立电池（即使已耗尽），`HasLiquid` 表示有液体。未知状态不会命中真或假。
 
 原版固体物品的常见制作性质包括 `cutting` 可切割、`hammering` 可捶打、`rippable` 可撕碎、`dressing` 敷料、`firestarter` 引火、`flammable` 易燃、`heatsource` 热源、`nails` 钉子、`foliage` 植物材料、`produce` 农产品、`meat` 肉类和 `flour` 面粉。液体配方还使用 `water`、`disinfectant`、`opiate`、`condiment`、`fat` 和 `blood` 等性质。物品的性质来自 `ItemInfo.qualities`，数值表示该性质的工具等级。当前 `Quality` 分组按性质 ID 匹配。
 
@@ -81,7 +91,7 @@
 }
 ```
 
-绷带先匹配第一组。其他 `medical` 物品进入第二组。其余物品排在两组之后。在设置页可以修改排序方向和调整整条规则的优先级。用 JSON 编辑分组条件。[随包候选示例](<../rule-candidates/0011.json>) · [制作性质候选](<../rule-candidates/0012.json>) · [原版扫描清单](<VANILLA-CLASSIFICATION.md>)
+绷带先匹配第一组。其他 `medical` 物品进入第二组。其余物品排在两组之后。在设置页可以修改排序方向和调整整条规则的优先级。用 JSON 编辑分组条件。[随包候选示例](<../rule-candidates/0011.json>) · [制作性质候选](<../rule-candidates/0012.json>) · [弹药状态候选](<../rule-candidates/0013.json>) · [电池状态候选](<../rule-candidates/0014.json>) · [液体状态候选](<../rule-candidates/0015.json>) · [原版扫描清单](<VANILLA-CLASSIFICATION.md>)
 
 ## 给规则作者和 Mod 开发者
 

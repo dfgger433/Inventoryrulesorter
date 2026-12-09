@@ -1,0 +1,5 @@
+{
+  "name": "弹药余量排序",
+  "kind": "AmmoRounds",
+  "descending": true
+}

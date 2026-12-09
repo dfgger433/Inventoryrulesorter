@@ -8,7 +8,7 @@
     "$schema": { "type": "string" },
     "name": { "type": "string", "description": "Display label. Defaults to the file stem when blank or omitted." },
     "kind": {
-      "enum": ["Category", "EquipmentSlot", "ModName", "Name", "Id", "Weight", "Value", "Condition", "Count", "RegistryOrder", "Group"]
+      "enum": ["Category", "EquipmentSlot", "ModName", "Name", "Id", "Weight", "Value", "Condition", "Count", "RegistryOrder", "Group", "AmmoRounds", "AmmoMaxRounds", "BatteryCharge", "BatteryMaxCharge", "LiquidTotal", "LiquidCapacity"]
     },
     "descending": { "type": "boolean", "default": false },
     "orderedValues": { "type": "array", "items": { "type": "string" }, "description": "Explicit priorities for text rules." },
@@ -22,7 +22,7 @@
     },
     {
       "if": {
-        "properties": { "kind": { "enum": ["Weight", "Value", "Condition", "Count", "RegistryOrder", "Group"] } },
+        "properties": { "kind": { "enum": ["Weight", "Value", "Condition", "Count", "RegistryOrder", "Group", "AmmoRounds", "AmmoMaxRounds", "BatteryCharge", "BatteryMaxCharge", "LiquidTotal", "LiquidCapacity"] } },
         "required": ["kind"]
       },
       "then": { "properties": { "orderedValues": { "maxItems": 0 } } }
@@ -38,7 +38,7 @@
         "match": {
           "type": "object",
           "minProperties": 1,
-          "propertyNames": { "enum": ["Id", "Name", "Category", "EquipmentSlot", "ModId", "ModName", "Tag", "Quality"] },
+          "propertyNames": { "enum": ["Id", "Name", "Category", "EquipmentSlot", "ModId", "ModName", "Tag", "Quality", "AmmoRounds", "AmmoMaxRounds", "AmmoType", "BatteryCharge", "BatteryMaxCharge", "BatteryType", "Liquid", "LiquidTotal", "LiquidCapacity", "HasAmmo", "HasBattery", "HasLiquid"] },
           "additionalProperties": {
             "type": "array",
             "minItems": 1,

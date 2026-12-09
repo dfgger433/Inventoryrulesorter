@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace InventoryRuleSorter;
@@ -23,6 +24,30 @@ public enum RuleMatchField
     Tag,
     /// <summary>Any crafting quality ID on the item.</summary>
     Quality,
+    /// <summary>Loaded ammunition rounds.</summary>
+    AmmoRounds,
+    /// <summary>Maximum ammunition rounds.</summary>
+    AmmoMaxRounds,
+    /// <summary>Ammunition type ID.</summary>
+    AmmoType,
+    /// <summary>Current battery charge.</summary>
+    BatteryCharge,
+    /// <summary>Maximum battery charge.</summary>
+    BatteryMaxCharge,
+    /// <summary>Battery type ID.</summary>
+    BatteryType,
+    /// <summary>Any liquid ID in a liquid container.</summary>
+    Liquid,
+    /// <summary>Total liquid amount in a container.</summary>
+    LiquidTotal,
+    /// <summary>Liquid container capacity.</summary>
+    LiquidCapacity,
+    /// <summary>Whether a tracked item contains at least one round.</summary>
+    HasAmmo,
+    /// <summary>Whether a rechargeable item has a battery installed or is itself a battery.</summary>
+    HasBattery,
+    /// <summary>Whether a live item has any liquid content.</summary>
+    HasLiquid,
 }
 
 /// <summary>Defines a named group matched by exact, case-insensitive text values.</summary>
@@ -58,19 +83,60 @@ public sealed class RuleGroup
     /// <summary>Gets the fields and allowed values defining this group.</summary>
     public IReadOnlyDictionary<RuleMatchField, IReadOnlyList<string>> Match { get; }
 
+    private static bool TryReadNumber(ItemInfo item, RuleMatchField field, out double value)
+    {
+        value = field switch
+        {
+            RuleMatchField.AmmoRounds => item.AmmoRounds,
+            RuleMatchField.AmmoMaxRounds => item.AmmoMaxRounds,
+            RuleMatchField.BatteryCharge => item.BatteryCharge,
+            RuleMatchField.BatteryMaxCharge => item.BatteryMaxCharge,
+            RuleMatchField.LiquidTotal => item.LiquidTotal,
+            RuleMatchField.LiquidCapacity => item.LiquidCapacity,
+            _ => null,
+        } ?? double.NaN;
+        return !double.IsNaN(value) && !double.IsInfinity(value);
+    }
+
     internal bool Matches(ItemInfo item)
     {
         foreach (var pair in match)
         {
-            if (pair.Key == RuleMatchField.Tag || pair.Key == RuleMatchField.Quality)
+            if (pair.Key == RuleMatchField.Tag || pair.Key == RuleMatchField.Quality || pair.Key == RuleMatchField.Liquid)
             {
-                IEnumerable<string> values = pair.Key == RuleMatchField.Tag
-                    ? item.Tags
-                    : item.CraftingQualities.Keys;
+                IEnumerable<string> values = pair.Key switch
+                {
+                    RuleMatchField.Tag => item.Tags,
+                    RuleMatchField.Quality => item.CraftingQualities.Keys,
+                    RuleMatchField.Liquid => item.LiquidContents.Keys,
+                    _ => Array.Empty<string>(),
+                };
                 if (!values.Any(value => pair.Value.Contains(value, StringComparer.OrdinalIgnoreCase))) return false;
                 continue;
             }
-            string actual = pair.Key switch
+
+            if (pair.Key is RuleMatchField.AmmoRounds or RuleMatchField.AmmoMaxRounds or RuleMatchField.BatteryCharge or
+                RuleMatchField.BatteryMaxCharge or RuleMatchField.LiquidTotal or RuleMatchField.LiquidCapacity)
+            {
+                if (!TryReadNumber(item, pair.Key, out double actual) || !pair.Value.Any(value => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double expected) && actual == expected)) return false;
+                continue;
+            }
+
+            if (pair.Key is RuleMatchField.HasAmmo or RuleMatchField.HasBattery or RuleMatchField.HasLiquid)
+            {
+                bool? actual = pair.Key switch
+                {
+                    RuleMatchField.HasAmmo => item.AmmoRounds is int rounds ? rounds > 0 : null,
+                    RuleMatchField.HasBattery => !string.IsNullOrWhiteSpace(item.BatteryType) || item.BatteryMaxCharge > 0
+                        ? true : item.BatteryCharge.HasValue ? false : null,
+                    RuleMatchField.HasLiquid => item.LiquidTotal is double total ? total > 0 : null,
+                    _ => null,
+                };
+                if (!actual.HasValue || !pair.Value.Any(value => bool.TryParse(value, out bool expected) && actual == expected)) return false;
+                continue;
+            }
+
+            string actualText = pair.Key switch
             {
                 RuleMatchField.Id => item.Id,
                 RuleMatchField.Name => item.Name,
@@ -78,9 +144,11 @@ public sealed class RuleGroup
                 RuleMatchField.EquipmentSlot => item.EquipmentSlot,
                 RuleMatchField.ModId => item.ModId,
                 RuleMatchField.ModName => item.ModName,
+                RuleMatchField.AmmoType => item.AmmoType,
+                RuleMatchField.BatteryType => item.BatteryType,
                 _ => throw new InvalidOperationException("Unknown match field."),
             };
-            if (!pair.Value.Contains(actual, StringComparer.OrdinalIgnoreCase)) return false;
+            if (!pair.Value.Contains(actualText, StringComparer.OrdinalIgnoreCase)) return false;
         }
         return true;
     }

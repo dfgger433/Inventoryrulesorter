@@ -1,0 +1,9 @@
+{
+  "name": "液体：按内容",
+  "kind": "Group",
+  "groups": [
+    { "name": "含清水", "match": { "Liquid": ["water"] } },
+    { "name": "含其他液体", "match": { "HasLiquid": ["true"] } },
+    { "name": "空容器", "match": { "HasLiquid": ["false"] } }
+  ]
+}

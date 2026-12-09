@@ -340,6 +340,12 @@ internal sealed class RuleEditor : IDisposable
         RuleKind.Count => T("Stack count", "堆叠数量"),
         RuleKind.RegistryOrder => T("Registry order", "注册顺序"),
         RuleKind.Group => T("Custom groups", "自定义分组"),
+        RuleKind.AmmoRounds => T("Loaded rounds", "已装弹药"),
+        RuleKind.AmmoMaxRounds => T("Maximum rounds", "弹药容量"),
+        RuleKind.BatteryCharge => T("Battery charge", "电池电量"),
+        RuleKind.BatteryMaxCharge => T("Battery capacity", "电池容量"),
+        RuleKind.LiquidTotal => T("Liquid amount", "液体总量"),
+        RuleKind.LiquidCapacity => T("Liquid capacity", "液体容量"),
         _ => kind.ToString()
     };
 

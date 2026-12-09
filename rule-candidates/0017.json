@@ -1,0 +1,5 @@
+{
+  "name": "电池电量排序",
+  "kind": "BatteryCharge",
+  "descending": true
+}

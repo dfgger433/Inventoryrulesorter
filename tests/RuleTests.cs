@@ -160,6 +160,15 @@ public sealed class RuleTests
         CollectionAssert.AreEquivalent(Enum.GetValues<RuleKind>(), candidates.Rules.Select(rule => rule.Kind).Distinct().ToArray());
         Assert.IsTrue(candidates.Rules.All(rule => !string.IsNullOrWhiteSpace(rule.DisplayName)));
         Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.Group && rule.Groups.Any(group => group.Match.ContainsKey(RuleMatchField.Quality))));
+        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.Group && rule.Groups.Any(group => group.Match.ContainsKey(RuleMatchField.HasAmmo))));
+        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.Group && rule.Groups.Any(group => group.Match.ContainsKey(RuleMatchField.HasBattery))));
+        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.Group && rule.Groups.Any(group => group.Match.ContainsKey(RuleMatchField.HasLiquid))));
+        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.AmmoRounds));
+        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.BatteryCharge));
+        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.LiquidTotal));
+        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.AmmoMaxRounds));
+        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.BatteryMaxCharge));
+        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.LiquidCapacity));
         CollectionAssert.Contains(candidates.Rules.Single(rule => rule.Kind == RuleKind.Category).OrderedValues.ToArray(), "medical");
         Assert.AreSame(active, InventorySortApi.CurrentProfile);
     }
@@ -195,6 +204,63 @@ public sealed class RuleTests
             CollectionAssert.AreEqual(new[] { "bench", "medical-other", "medical-hat", "plain" },
                 InventorySortApi.Sort(input, reloaded).Select(item => item.Id).ToArray());
         });
+    }
+
+    [TestMethod]
+    public void RuntimeAmmoBatteryAndLiquidFieldsCanBeGroupedAndSorted()
+    {
+        var empty = Item("empty", "utility", null);
+        var loaded = Item("loaded", "utility", null).WithRuntimeState(
+            ammoRounds: 4, ammoMaxRounds: 12, ammoType: "Rifle",
+            batteryCharge: 40, batteryMaxCharge: 100, batteryType: "mediumbattery",
+            liquidTotal: 250, liquidCapacity: 500,
+            liquidContents: new[] { new KeyValuePair<string, double>("water", 250) });
+        var groups = new SortRule(new[] {
+            new RuleGroup("Loaded", new Dictionary<RuleMatchField, IReadOnlyList<string>> {
+                [RuleMatchField.HasAmmo] = new[] { "true" },
+                [RuleMatchField.AmmoRounds] = new[] { "4" },
+                [RuleMatchField.HasBattery] = new[] { "true" },
+                [RuleMatchField.HasLiquid] = new[] { "true" },
+                [RuleMatchField.Liquid] = new[] { "water" },
+            })
+        });
+        CollectionAssert.AreEqual(new[] { "loaded", "empty" },
+            InventorySortApi.Sort(new[] { empty, loaded }, new SortProfile(new[] { groups })).Select(item => item.Id).ToArray());
+        var rounds = InventorySortApi.Sort(new[] { loaded, empty }, new SortProfile(new[] { new SortRule(RuleKind.AmmoRounds, true) }));
+        Assert.AreEqual("loaded", rounds[0].Id);
+        var batterySorted = InventorySortApi.Sort(new[] { loaded, empty }, new SortProfile(new[] { new SortRule(RuleKind.BatteryCharge, true) }));
+        Assert.AreEqual("loaded", batterySorted[0].Id);
+        var liquidSorted = InventorySortApi.Sort(new[] { loaded, empty }, new SortProfile(new[] { new SortRule(RuleKind.LiquidTotal, true) }));
+        Assert.AreEqual("loaded", liquidSorted[0].Id);
+    }
+    [TestMethod]
+    public void RuntimeCandidatesDistinguishEmptyItemsFromUnknownState()
+    {
+        var unknown = Item("unknown", null, null);
+        var empty = Item("empty", null, null).WithRuntimeState(ammoRounds: 0, batteryCharge: 0,
+            liquidContents: Array.Empty<KeyValuePair<string, double>>());
+        var contents = new[] {
+            new KeyValuePair<string, double>("water", 50),
+            new KeyValuePair<string, double>("Water", 25),
+            new KeyValuePair<string, double>("milk", 10),
+            new KeyValuePair<string, double>("discarded", 0),
+        };
+        var filled = Item("filled", null, null).WithRuntimeState(ammoRounds: 4, batteryCharge: 0,
+            batteryMaxCharge: 100, batteryType: "mediumbattery", liquidContents: contents);
+        contents[0] = new KeyValuePair<string, double>("water", 999);
+
+        Assert.AreEqual(75d, filled.LiquidContents["WATER"]);
+        Assert.AreEqual(85d, filled.LiquidTotal);
+        Assert.AreEqual(0d, empty.LiquidTotal);
+        Assert.IsNull(unknown.LiquidTotal);
+        Assert.IsFalse(filled.LiquidContents.ContainsKey("discarded"));
+
+        foreach (string file in new[] { "0013.json", "0014.json", "0015.json", "0016.json", "0018.json" })
+        {
+            var rule = InventorySortApi.LoadRuleFile(Path.Combine(AppContext.BaseDirectory, "rule-candidates", file));
+            var sorted = InventorySortApi.Sort(new[] { unknown, empty, filled }, new SortProfile(new[] { rule }));
+            CollectionAssert.AreEqual(new[] { "filled", "empty", "unknown" }, sorted.Select(item => item.Id).ToArray(), file);
+        }
     }
 
     [TestMethod]
