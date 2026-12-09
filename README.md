@@ -41,7 +41,7 @@ Debug 版支持按住 **Shift** 点击背包的 **Sort**，查看按当前规则
 
 `name` 可自由命名。`kind` 决定比较方式，使用 [RuleKind](<src/InventoryRuleSorter/Core/SortProfile.cs#L9>) 中的名称。`descending` 控制升序或降序。`orderedValues` 可省略，用于指定文本值的优先顺序。来源模组的值可以使用 CUCoreLib 提供的来源 ID。
 
-发布包在 DLL 同级提供两个规则目录。插件启动时读取 `rules/` 中的五条启动规则。打开设置页时，插件读取 `rule-candidates/`，在 **添加规则** 中显示尚未启用的规则。候选目录包含 5 条启动规则的副本、重量、价值、耐久状态、堆叠数量和注册顺序，以及自定义分组的候选规则。[启动规则](<rules/>) · [候选规则](<rule-candidates/>)
+发布包在 DLL 同级提供两个规则目录。插件启动时读取 `rules/` 中的五条启动规则。打开设置页时，插件读取 `rule-candidates/`，在 **添加规则** 中显示尚未启用的规则。候选目录包含 5 条启动规则的副本、重量、价值、耐久状态、堆叠数量、注册顺序，以及按物品属性和制作性质分组的候选规则。[启动规则](<rules/>) · [候选规则](<rule-candidates/>)
 
 两处目录都可以放入自定义 JSON。修改启动规则后重启游戏。修改候选规则后重新打开设置页。启动规则目录缺失或为空时，物品保持原顺序。设置页保存时按优先级重写启动规则文件，并把上一组文件放到同级的 `rules.bak/`。
 
@@ -73,6 +73,10 @@ var singleRuleProfile = new SortProfile(new[] { categoryRule });
 ```
 
 `LoadRuleFile` 读取单个 JSON。`LoadRuleDirectory` 按文件名加载指定目录的规则。两者只读取文件，调用方可将结果用于自己的排序。`GameItemCatalog.TryGetItem` 可按 ID 查定义，`Describe` 可读取游戏内实例的当前耐久。`SetCurrentProfile` 更新本次进程的共享规则。背包设置页负责将玩家配置写到磁盘。排序返回新列表并保留平局项的输入顺序。
+
+## 原版分类参考
+
+扫描结果、可切割/可捶打物品、制作性质和运行时组件见[原版分类扫描](<docs/VANILLA-CLASSIFICATION.md>)。
 
 ## 规则移植
 

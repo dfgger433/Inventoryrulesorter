@@ -21,6 +21,8 @@ public enum RuleMatchField
     ModName,
     /// <summary>Any tag on the item.</summary>
     Tag,
+    /// <summary>Any crafting quality ID on the item.</summary>
+    Quality,
 }
 
 /// <summary>Defines a named group matched by exact, case-insensitive text values.</summary>
@@ -60,9 +62,12 @@ public sealed class RuleGroup
     {
         foreach (var pair in match)
         {
-            if (pair.Key == RuleMatchField.Tag)
+            if (pair.Key == RuleMatchField.Tag || pair.Key == RuleMatchField.Quality)
             {
-                if (!item.Tags.Any(tag => pair.Value.Contains(tag, StringComparer.OrdinalIgnoreCase))) return false;
+                IEnumerable<string> values = pair.Key == RuleMatchField.Tag
+                    ? item.Tags
+                    : item.CraftingQualities.Keys;
+                if (!values.Any(value => pair.Value.Contains(value, StringComparer.OrdinalIgnoreCase))) return false;
                 continue;
             }
             string actual = pair.Key switch

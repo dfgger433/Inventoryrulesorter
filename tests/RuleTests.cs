@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using InventoryRuleSorter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -156,8 +157,9 @@ public sealed class RuleTests
     {
         var active = InventorySortApi.CurrentProfile;
         var candidates = InventorySortApi.LoadRuleDirectory(Path.Combine(AppContext.BaseDirectory, "rule-candidates"));
-        CollectionAssert.AreEquivalent(Enum.GetValues<RuleKind>(), candidates.Rules.Select(rule => rule.Kind).ToArray());
+        CollectionAssert.AreEquivalent(Enum.GetValues<RuleKind>(), candidates.Rules.Select(rule => rule.Kind).Distinct().ToArray());
         Assert.IsTrue(candidates.Rules.All(rule => !string.IsNullOrWhiteSpace(rule.DisplayName)));
+        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.Group && rule.Groups.Any(group => group.Match.ContainsKey(RuleMatchField.Quality))));
         CollectionAssert.Contains(candidates.Rules.Single(rule => rule.Kind == RuleKind.Category).OrderedValues.ToArray(), "medical");
         Assert.AreSame(active, InventorySortApi.CurrentProfile);
     }
@@ -173,13 +175,13 @@ public sealed class RuleTests
                 {"kind":"Group","groups":[
                   {"name":"Medical hats", "match":{"Category":["medical"],"EquipmentSlot":["hat","eyes"]}},
                   {"name":"Other medical", "match":{"Category":["medical"]}},
-                  {"name":"Workshop", "match":{"Tag":["workshop"],"ModId":["Example.Mod"]}}
+                  {"name":"Workshop", "match":{"Tag":["workshop"],"ModId":["Example.Mod"],"Quality":["hammering"]}}
                 ]}
                 """);
             var rule = InventorySortApi.LoadRuleFile(path);
             var input = new[] {
                 Item("plain", "tools", "hat"),
-                new ItemInfo("bench", "Bench", "Example", false, "tools", null, tags: new[] { "Workshop" }, modId: "example.mod"),
+                new ItemInfo("bench", "Bench", "Example", false, "tools", null, tags: new[] { "Workshop" }, modId: "example.mod", craftingQualities: new[] { new KeyValuePair<string, double>("hammering", 10) }),
                 Item("medical-other", "MEDICAL", "arms"),
                 Item("medical-hat", "medical", "eyes"),
             };
@@ -189,7 +191,7 @@ public sealed class RuleTests
 
             ProfileStore.Save(directory, new SortProfile(new[] { rule.WithDirection(true) }));
             var reloaded = InventorySortApi.LoadRuleDirectory(directory);
-            Assert.HasCount(3, reloaded.Rules[0].Groups);
+            Assert.AreEqual(3, reloaded.Rules[0].Groups.Count);
             CollectionAssert.AreEqual(new[] { "bench", "medical-other", "medical-hat", "plain" },
                 InventorySortApi.Sort(input, reloaded).Select(item => item.Id).ToArray());
         });

@@ -96,10 +96,12 @@ public static class GameItemCatalog
         string modId = owned ? owner : isVanilla ? VanillaModId : UnknownModId;
         var locale = Locale.currentLang?.main;
         string? name = locale != null && locale.TryGetValue(id, out string localized) ? localized : info?.fullName;
+        var qualities = info?.qualities?.Where(quality => quality != null)
+            .Select(quality => new KeyValuePair<string, double>(quality.id, quality.amount));
         return new ItemInfo(id, name, DisplayModName(modId), isVanilla, info?.category,
             info?.wearSlotId, weight: info?.weight, value: info?.value, condition: condition,
             registryOrder: originalIndex ?? registryOrder, modId: modId, tags: info?.tags?.Split(','),
-            wearable: info?.wearable);
+            wearable: info?.wearable, craftingQualities: qualities);
     }
 
     internal static void Install(Harmony harmony)

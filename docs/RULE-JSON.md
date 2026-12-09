@@ -56,7 +56,9 @@
 
 `kind` 写为 `Group`。`groups` 按优先级排列，每组包含非空的 `name` 和 `match`。`match` 至少包含一个字段，每个字段的值都是非空字符串数组。
 
-支持 `Id`、`Name`、`Category`、`EquipmentSlot`、`ModId`、`ModName`、`Tag`。其中 `Tag` 匹配物品的任意一个标签，`ModId` 匹配稳定来源 ID。多个字段必须同时满足。同一字段的数组中匹配任意一个值即可。匹配使用忽略大小写的完整文本。
+支持 `Id`、`Name`、`Category`、`EquipmentSlot`、`ModId`、`ModName`、`Tag`、`Quality`。其中 `Tag` 匹配物品的任意一个标签，`Quality` 匹配制作性质 ID，`ModId` 匹配稳定来源 ID。多个字段必须同时满足。同一字段的数组中匹配任意一个值即可。匹配使用忽略大小写的完整文本。
+
+原版固体物品的常见制作性质包括 `cutting` 可切割、`hammering` 可捶打、`rippable` 可撕碎、`dressing` 敷料、`firestarter` 引火、`flammable` 易燃、`heatsource` 热源、`nails` 钉子、`foliage` 植物材料、`produce` 农产品、`meat` 肉类和 `flour` 面粉。液体配方还使用 `water`、`disinfectant`、`opiate`、`condiment`、`fat` 和 `blood` 等性质。物品的性质来自 `ItemInfo.qualities`，数值表示该性质的工具等级。当前 `Quality` 分组按性质 ID 匹配。
 
 例如，`"match": { "Category": ["medical"], "Tag": ["my_tag"] }` 需要物品同时属于 `medical` 并带有 `my_tag`。把 `my_tag` 换成物品数据中的实际标签。开发者可通过 `GameItemCatalog.TryGetItem` 读取物品定义的 `Tags`。
 
@@ -79,7 +81,7 @@
 }
 ```
 
-绷带先匹配第一组。其他 `medical` 物品进入第二组。其余物品排在两组之后。在设置页可以修改排序方向和调整整条规则的优先级。用 JSON 编辑分组条件。[随包候选示例](<../rule-candidates/0011.json>)
+绷带先匹配第一组。其他 `medical` 物品进入第二组。其余物品排在两组之后。在设置页可以修改排序方向和调整整条规则的优先级。用 JSON 编辑分组条件。[随包候选示例](<../rule-candidates/0011.json>) · [制作性质候选](<../rule-candidates/0012.json>) · [原版扫描清单](<VANILLA-CLASSIFICATION.md>)
 
 ## 给规则作者和 Mod 开发者
 

@@ -24,6 +24,7 @@ namespace InventoryRuleSorter
         /// <param name="modId">The stable source mod ID, if known.</param>
         /// <param name="tags">The item's tags, if available.</param>
         /// <param name="wearable">Whether the item can be equipped, if known.</param>
+        /// <param name="craftingQualities">Quality IDs and amounts, if available.</param>
         public ItemInfo(
             string? id,
             string? name,
@@ -38,8 +39,10 @@ namespace InventoryRuleSorter
             int? registryOrder = null,
             string? modId = null,
             IEnumerable<string>? tags = null,
-            bool? wearable = null)
+            bool? wearable = null,
+            IEnumerable<KeyValuePair<string, double>>? craftingQualities = null)
         {
+            CraftingQualities = SnapshotQualities(craftingQualities);
             ModId = modId ?? string.Empty;
             Tags = Array.AsReadOnly(tags?.Where(tag => !string.IsNullOrWhiteSpace(tag)).Select(tag => tag.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() ?? Array.Empty<string>());
             Wearable = wearable;
@@ -55,7 +58,6 @@ namespace InventoryRuleSorter
             Count = count;
             RegistryOrder = registryOrder;
         }
-
         /// <summary>Gets the game's item identifier.</summary>
         public string Id { get; }
 
@@ -67,6 +69,9 @@ namespace InventoryRuleSorter
 
         /// <summary>Gets the item's tags.</summary>
         public IReadOnlyList<string> Tags { get; }
+
+        /// <summary>Gets the crafting quality amounts indexed by case-insensitive quality ID.</summary>
+        public IReadOnlyDictionary<string, double> CraftingQualities { get; }
 
         /// <summary>Gets whether the item is wearable, if known.</summary>
         public bool? Wearable { get; }
@@ -97,6 +102,24 @@ namespace InventoryRuleSorter
 
         /// <summary>Gets the item's position in the source registry, if available.</summary>
         public int? RegistryOrder { get; }
+
+        private static readonly IReadOnlyDictionary<string, double> EmptyQualities =
+            new System.Collections.ObjectModel.ReadOnlyDictionary<string, double>(new Dictionary<string, double>());
+
+        private static IReadOnlyDictionary<string, double> SnapshotQualities(IEnumerable<KeyValuePair<string, double>>? qualities)
+        {
+            if (qualities == null) return EmptyQualities;
+
+            var result = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            foreach (var quality in qualities)
+            {
+                if (string.IsNullOrWhiteSpace(quality.Key) || !FiniteOrMissing(quality.Value).HasValue) continue;
+                string id = quality.Key.Trim();
+                if (!result.TryGetValue(id, out double previous) || quality.Value > previous)
+                    result[id] = quality.Value;
+            }
+            return result.Count == 0 ? EmptyQualities : new System.Collections.ObjectModel.ReadOnlyDictionary<string, double>(result);
+        }
 
         private static double? FiniteOrMissing(double? value) =>
             value.HasValue && !double.IsNaN(value.Value) && !double.IsInfinity(value.Value)

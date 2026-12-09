@@ -38,7 +38,7 @@
         "match": {
           "type": "object",
           "minProperties": 1,
-          "propertyNames": { "enum": ["Id", "Name", "Category", "EquipmentSlot", "ModId", "ModName", "Tag"] },
+          "propertyNames": { "enum": ["Id", "Name", "Category", "EquipmentSlot", "ModId", "ModName", "Tag", "Quality"] },
           "additionalProperties": {
             "type": "array",
             "minItems": 1,

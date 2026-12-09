@@ -1,0 +1,22 @@
+{
+  "name": "制作性质：切割、捶打与可撕碎",
+  "kind": "Group",
+  "groups": [
+    {
+      "name": "同时提供切割和捶打",
+      "match": { "Quality": ["cutting"], "Tag": ["tool"] }
+    },
+    {
+      "name": "提供切割",
+      "match": { "Quality": ["cutting"] }
+    },
+    {
+      "name": "提供捶打",
+      "match": { "Quality": ["hammering"] }
+    },
+    {
+      "name": "可撕碎",
+      "match": { "Quality": ["rippable"] }
+    }
+  ]
+}
