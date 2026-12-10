@@ -25,6 +25,7 @@
     <Content Include="../../resourcepacks/**/*" Link="resourcepacks/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../rules/*.json" Link="rules/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../rule-candidates/*.json" Link="rule-candidates/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../default-tags/**/*" Link="default-tags/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../docs/**/*" Link="docs/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Preview/ThirdParty/*" Link="preview-licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="'$(IncludeSortPreview)' == 'true'" />

@@ -111,7 +111,7 @@ DynamicTagCondition condition = ids.BuildCondition(); // textIds("machete\n  kni
 | `AddSource(...)` / `Block.Source`（顶层） | 无 | `0` 绑定后的物品数据；未绑定时编译报错 |
 | `Block.Include` / `Block.Exclude`（顶层） | `0` 数据 | 无 |
 | `Block.Condition`（旧版，新建画布不再提供） | `0` 数据 | `0` 同时满足数据输入与绑定判断的物品 |
-| `Block.Branch` | `0` 数据，`1` 可选数据组（文本/静态组或数据） | `0` 满足绑定判断且属于数据组的数据，`1` 其余数据 |
+| `Block.Branch` | `0` 数据，`1` 条件（文本/静态组、数据或其他条件） | `0` 满足条件的数据，`1` 数据流内不满足条件的数据 |
 | `Block.If` | `0` 数据，`1` 条件 | `0` 条件为真时的数据，`1` 条件为假时的数据 |
 | `Block.Text` / `AddText(...)` | 无 | `0` 数据：每行一个静态物品 ID；也可接入正则的文本口，保留原文 |
 | `Block.Regex` / `AddRegex(...)` | `0` 待筛内容（数据或文本），`1` 正则文本，`2` 可选范围数据 | `0` 匹配内容（数据） |
@@ -124,7 +124,7 @@ DynamicTagCondition condition = ids.BuildCondition(); // textIds("machete\n  kni
 
 `Signal` 取 `Data`、`Condition` 或 `Text`。`AddPredicate(function, first, second, x, y)` 接受固定字符串参数。`hasQuality` 无参数，`tag`、`quality`、`role`、`group`、`rule` 各用一个参数，`matches` 和 `ruleGroup` 各用两个参数。`x`、`y` 为所属画布中的有限浮点数，缺省均为 `0`。
 
-新建的源、条件或分支积木不带绑定。用 `BindCurrentItem(node)` 让输入源通过全部物品，或用 `BindPredicate(node, ...)` 给源、条件、分支选择一个内置判断。只给条件/分支选择判断而不接数据输入时，编译会提示缺少数据。分支的输入 1 可以接文本/静态组或其他数据，`SetBranchLogic(node, ...)` 选择 `BranchLogic.And`（判断且属于数据组，默认）、`Or`（满足其一）或 `Not`（满足判断且不属于数据组；只有一侧输入时取反）。假输出是真输出的补集，只接数据组也能直接分流。空画布（没有任何包含/不包含终点）编译为 `return false;`，表示暂不匹配任何物品；放置了终点却没有接线时会在编译阶段报错。
+新建的源、条件或分支积木不带绑定。用 `BindCurrentItem(node)` 让输入源通过全部物品，或用 `BindPredicate(node, ...)` 给源、条件、分支选择一个内置判断。只给条件/分支选择判断而不接数据输入时，编译会提示缺少数据。分支的输入 1 接条件：文本/静态组、数据或其他积木的条件都可以，真输出是数据流内满足条件的部分，假输出是其补集。`SetBranchLogic(node, ...)` 选择 `BranchLogic.And`（默认）、`Or` 或 `Not`，用于把 API 绑定的判断与条件输入组合；只有一个条件时 AND/OR 等价，NOT 取反。空画布（没有任何包含/不包含终点）编译为 `return false;`，表示暂不匹配任何物品；放置了终点却没有接线时会在编译阶段报错。
 
 请对最外层的构建器调用 `BuildScript()`、`BuildCondition()` 或 `BuildRule()`。至少一个终点需要接入数据，所有参与结果计算的输入都需要连线。只连接 `Exclude` 时没有物品入组。错误的节点、端口、参数或超限图会在构造、连接或编译时抛出 `ArgumentException` 或其子类。
 

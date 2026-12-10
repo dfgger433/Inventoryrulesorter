@@ -34,7 +34,7 @@ public sealed class RuleGraphV1
         Source = 10,
         /// <summary>Passes data input 0 only for items matching the bound condition.</summary>
         Condition = 11,
-        /// <summary>Routes data input 0 to outputs 0 and 1 according to the bound condition and an optional data group at input 1.</summary>
+        /// <summary>Routes data input 0 to outputs 0 and 1 according to the condition at input 1.</summary>
         Branch = 12,
         /// <summary>Supplies static item IDs, one per line, on data output 0. Text inputs read the raw text.</summary>
         Text = 13,
@@ -53,14 +53,14 @@ public sealed class RuleGraphV1
         Text = 3,
     }
 
-    /// <summary>How an IF block combines its in-card condition with the data-group input.</summary>
+    /// <summary>How an IF block combines its optional in-card predicate with the condition input.</summary>
     public enum BranchLogic
     {
-        /// <summary>Pass items that satisfy both the condition and the data group.</summary>
+        /// <summary>Pass items that satisfy both the predicate and the condition input.</summary>
         And = 1,
-        /// <summary>Pass items that satisfy either the condition or the data group.</summary>
+        /// <summary>Pass items that satisfy either the predicate or the condition input.</summary>
         Or = 2,
-        /// <summary>Pass items that satisfy the condition but are not in the data group.</summary>
+        /// <summary>Pass items that satisfy the predicate but not the condition input; one operand inverts.</summary>
         Not = 3,
     }
 
@@ -213,7 +213,7 @@ public sealed class RuleGraphV1
         return node.Id;
     }
 
-    /// <summary>Selects how an IF block combines its in-card condition with the data-group input.</summary>
+    /// <summary>Selects how an IF block combines its optional in-card predicate with the condition input.</summary>
     /// <param name="node">A node created with <see cref="Block.Branch"/> in this graph.</param>
     /// <param name="logic">The combination mode. The default is <see cref="BranchLogic.And"/>.</param>
     public void SetBranchLogic(int node, BranchLogic logic)

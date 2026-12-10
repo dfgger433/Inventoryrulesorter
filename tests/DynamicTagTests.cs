@@ -96,7 +96,9 @@ public sealed class DynamicTagTests
             using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "0002.json")));
             var savedGroup = json.RootElement.GetProperty("groups")[1];
             Assert.AreEqual("Hammers", savedGroup.GetProperty("name").GetString());
-            Assert.AreEqual(subgroupScript, savedGroup.GetProperty("script").GetString());
+            string scriptPath = savedGroup.GetProperty("scriptFile").GetString()!;
+            Assert.AreEqual(subgroupScript, File.ReadAllText(Path.Combine(directory, scriptPath.Replace('/', Path.DirectorySeparatorChar))));
+            Assert.IsFalse(savedGroup.TryGetProperty("script", out _));
             Assert.IsFalse(savedGroup.TryGetProperty("match", out _));
             var reloaded = InventorySortApi.LoadRuleDirectory(directory);
             Assert.AreEqual(script, reloaded.CustomTags.Single(tag => tag.Name == "Selected").Condition?.Script);

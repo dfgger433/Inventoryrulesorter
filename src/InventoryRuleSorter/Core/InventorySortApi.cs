@@ -37,8 +37,8 @@ namespace InventoryRuleSorter
         /// <exception cref="InvalidDataException">The file does not define a valid rule.</exception>
         public static SortRule LoadRuleFile(string filePath) => ProfileStore.ReadRule(filePath);
 
-        /// <summary>Reads JSON rules in file-name order and the profile's optional custom tag definitions.</summary>
-        /// <param name="directoryPath">Directory containing individual rule files and optional tags/definitions.json.</param>
+        /// <summary>Reads JSON rules in file-name order, per-file custom tags and their scripts.</summary>
+        /// <param name="directoryPath">Directory containing individual rule files, optional tags/ and scripts/.</param>
         /// <returns>The loaded profile, or an empty profile if the directory is missing or empty.</returns>
         /// <exception cref="IOException">A file could not be read.</exception>
         /// <exception cref="InvalidDataException">A rule or custom tag definition file is invalid.</exception>

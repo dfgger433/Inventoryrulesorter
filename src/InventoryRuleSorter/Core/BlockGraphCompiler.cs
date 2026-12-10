@@ -120,8 +120,9 @@ internal static class BlockGraphCompiler
             return predicate;
         }
 
-        // A branch combines the selected predicate with an optional data-group input. The mode
-        // is explicit; with a single operand AND and OR are the same, while NOT inverts it.
+        // A branch routes its data by the condition at input 1, matching the boolean tests a
+        // JavaScript if statement accepts. Legacy or API-built predicates still combine with it;
+        // the false output is the complement inside the incoming data stream.
         private Term BranchOutput(GraphNode node, int port)
         {
             Term data = Input(node, 0);
@@ -129,7 +130,7 @@ internal static class BlockGraphCompiler
             Term? group = HasInput(node.Id, 1) ? Input(node, 1) : null;
             Term condition = (predicate, group) switch
             {
-                (null, null) => throw new ArgumentException($"Select a predicate, connect the group input or both on Branch #{node.Id}."),
+                (null, null) => throw new ArgumentException($"Connect the condition input on Branch #{node.Id}."),
                 (Term only, null) => node.Logic == BranchMode.Not ? Term.Not(only) : only,
                 (null, Term only) => node.Logic == BranchMode.Not ? Term.Not(only) : only,
                 (Term left, Term right) => node.Logic switch

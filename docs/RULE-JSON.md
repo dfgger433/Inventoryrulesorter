@@ -7,9 +7,12 @@
 | DLL 同级目录 | 何时读取 | 用途 |
 | --- | --- | --- |
 | `rules/` | 游戏启动时 | 已启用的规则，按文件名排序。用 `0001.json`、`0002.json` 等等宽编号控制先后。 |
+| `rules/tags/` | 游戏启动时 | 每条自定义标签一个 JSON 文件。 |
+| `rules/scripts/` | 随规则读取 | 动态 JavaScript，保存为 `.js` 文件并由 JSON 的 `scriptFile` 引用。 |
+| `default-tags/` | 游戏启动时 | 随包默认动态分组；玩家已有同名标签时保留玩家的定义。 |
 | `rule-candidates/` | 打开背包设置时 | **添加规则** 中的候选项。选中后点击 **保存规则**，规则才进入启用列表。 |
 
-设置页保存时会按列表顺序重写启用规则的文件名，并把上一组存到 `rules.bak/`。如果直接编辑启用规则文件，重启游戏读取。编辑候选文件后重新打开设置页即可。
+设置页保存时会按列表顺序重写启用规则的文件名，并把上一组存到 `rules.bak/`。自定义标签一条一个文件，脚本单独写入 `rules/scripts/`。如果直接编辑启用规则文件，重启游戏读取。编辑候选文件后重新打开设置页即可。
 
 ## 通用字段
 
@@ -69,12 +72,28 @@
 
 ## 按标签创建规则
 
-背包设置中的 **自定义标签** 页按物品 ID 定义标签，一行一个。名称和 ID 匹配均忽略大小写。标签属于当前排序方案，保存位置为 `rules/tags/definitions.json`。例如：
+背包设置中的 **自定义标签** 页按物品 ID 定义标签，一行一个。名称和 ID 匹配均忽略大小写。标签属于当前排序方案，每条标签保存为 `rules/tags/` 下的独立 JSON 文件，名称以 `name` 字段为准。例如：
 
 ```json
 {
-  "工具": ["machete", "titaniummachete"]
+  "name": "工具",
+  "itemIds": ["machete", "titaniummachete"]
 }
+```
+
+需要动态判断时，把脚本保存为 `rules/scripts/` 下的 `.js` 文件，并在标签 JSON 中用 `scriptFile` 引用；也可以直接写内嵌 `script` 字符串。
+
+```json
+{
+  "name": "工作用品",
+  "itemIds": ["my_mod.special_tool"],
+  "scriptFile": "scripts/workbench.js"
+}
+```
+
+```js
+// rules/scripts/workbench.js
+return group("工具") || (quality("hammering") && role("tool"));
 ```
 
 **自定义规则** 页可以把自定义标签和物品自带标签排列成优先级。下面的规则在升序下先匹配自定义标签「工具」，再匹配物品定义里的 `material`。`CustomTag` 从方案的成员表查物品 ID，`Tag` 从物品本身的 `Tags` 查标签，因此同名标签也可以分别引用。
@@ -90,11 +109,11 @@
 }
 ```
 
-`InventorySortApi.LoadRuleDirectory(path)` 同时读取该目录下的规则与 `tags/definitions.json`。单独调用 `LoadRuleFile` 时，可以用 `new SortProfile(new[] { rule }, tags)` 提供成员定义，`tags` 是一组 `CustomTag`。
+`InventorySortApi.LoadRuleDirectory(path)` 同时读取该目录下的规则、`tags/` 中的每条标签和它们引用的 `scripts/` 脚本。单独调用 `LoadRuleFile` 时，可以用 `new SortProfile(new[] { rule }, tags)` 提供成员定义，`tags` 是一组 `CustomTag`。旧版的 `tags/definitions.json` 仍然兼容；保存后会拆分为每条标签一个文件。
 
 ## 按自定义分组排序
 
-`kind` 写为 `Group`。`groups` 按优先级排列，每组包含非空的 `name` 和 `match`。`match` 至少包含一个字段，每个字段的值都是非空字符串数组。
+`kind` 写为 `Group`。`groups` 按优先级排列，每组包含非空的 `name`，以及 `match`、`script` 或 `scriptFile` 之一。`match` 至少包含一个字段，每个字段的值都是非空字符串数组。动态脚本建议保存为单独的 `.js` 文件并由 `scriptFile` 引用，路径相对于规则目录；手写文件也可以继续使用内嵌 `script` 字符串。
 
 支持 `Id`、`Name`、`Category`、`EquipmentSlot`、`ModId`、`ModName`、`Tag`、`CustomTag`、`Quality`、`AmmoType`、`BatteryType`、`Liquid`。支持状态字段 `AmmoRounds`、`AmmoMaxRounds`、`BatteryCharge`、`BatteryMaxCharge`、`LiquidTotal`、`LiquidCapacity`，以及 `HasAmmo`、`HasBattery`、`HasLiquid`。其中 `Tag` 匹配物品的任意一个标签，`Quality` 匹配制作性质 ID，`Liquid` 匹配容器里的液体 ID，`ModId` 匹配稳定来源 ID。多个字段必须同时满足。同一字段的数组中匹配任意一个值即可。匹配使用忽略大小写的完整文本。
 

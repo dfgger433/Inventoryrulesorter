@@ -198,9 +198,9 @@ internal sealed partial class RuleEditor
 
     private static float GraphMenuHeight(GraphNode node) => node.Kind switch
     {
-        GraphKind.Source => 81,
+        GraphKind.Source => 109,
         GraphKind.Text => 114,
-        GraphKind.Branch => 101,
+        GraphKind.Branch => 73,
         GraphKind.Condition or GraphKind.Predicate or GraphKind.Module => 53,
         GraphKind.Regex => 60,
         _ => 23
@@ -622,15 +622,22 @@ internal sealed partial class RuleEditor
     private string GraphBindingLabel(GraphNode node)
     {
         if (node.Kind == GraphKind.Text) return string.IsNullOrEmpty(node.Text) ? T("No text bound", "尚未填写文本") : T("Text", "文本") + " · " + node.Text!.Length;
-        if (node.Kind == GraphKind.Source && node.AllItems) return T("All items", "全部物品");
+        if (node.Kind == GraphKind.Source)
+        {
+            if (node.Preset == InputPreset.Everything) return T("All items + fluids", "全部物品 + 流体");
+            if (node.AllItems) return T("All items", "全部物品");
+            if (IsFluidPreset(node)) return T("Fluids", "流体");
+            if (node.Predicate != null) return DescribeScriptPredicate(node.Predicate);
+            return T("No data bound", "尚未绑定数据");
+        }
         if (node.Kind == GraphKind.Branch)
         {
             string body = node.Predicate != null ? DescribeScriptPredicate(node.Predicate)
-                : BranchGroupConnected(node) ? T("Group", "数据组") : T("No condition selected", "尚未选择条件");
+                : BranchGroupConnected(node) ? T("Condition", "条件") : T("No condition connected", "尚未连接条件");
             return body + " · " + BranchModeLabel(node.Logic);
         }
         if (node.Predicate != null) return DescribeScriptPredicate(node.Predicate);
-        return node.Kind == GraphKind.Source ? T("No data bound", "尚未绑定数据") : T("No condition selected", "尚未选择条件");
+        return T("No condition selected", "尚未选择条件");
     }
 
     private void DrawGraphMenu(GraphNode node, Rect area)
@@ -644,19 +651,25 @@ internal sealed partial class RuleEditor
             if (node.Kind == GraphKind.Source)
             {
                 float half = (w - 4) / 2;
+                bool allItems = node.AllItems && node.Preset != InputPreset.Everything;
                 if (GraphCardButton(node, "all", new Rect(x, y, half, 24), T("All items", "全部物品"),
-                        selected: node.AllItems, tooltip: T("Every item passes this input without a filter.", "不筛选，全部物品都从该输入通过。")) && !node.AllItems)
-                    EditGraph(() => { node.AllItems = true; node.Predicate = null; });
+                        selected: allItems, tooltip: T("Every item passes this input without a filter.", "不筛选，全部物品都从该输入通过。")) && !allItems)
+                    EditGraph(() => { node.AllItems = true; node.Predicate = null; node.Preset = InputPreset.AllItems; });
                 if (GraphCardButton(node, "fluids", new Rect(x + half + 4, y, half, 24), T("Fluids", "流体"),
                         selected: IsFluidPreset(node), tooltip: T("Items that currently contain liquid.", "当前装有液体的物品。")) && !IsFluidPreset(node))
-                    EditGraph(() => { node.AllItems = false; node.Predicate = FluidPreset; });
+                    EditGraph(() => { node.AllItems = false; node.Predicate = FluidPreset; node.Preset = InputPreset.Fluids; });
+                y += 28;
+                bool everything = node.AllItems && node.Preset == InputPreset.Everything;
+                if (GraphCardButton(node, "everything", new Rect(x, y, w, 24), T("All items + fluids", "全部物品 + 流体"),
+                        selected: everything, tooltip: T("Everything, including items with or without liquid.", "全部物品，包含装有或不装液体的物品。")) && !everything)
+                    EditGraph(() => { node.AllItems = true; node.Predicate = null; node.Preset = InputPreset.Everything; });
                 y += 28;
             }
             if (node.Kind == GraphKind.Branch)
             {
                 DrawGraphSummary(new Rect(x, y, w, 20), BranchGroupConnected(node)
-                    ? T("Group connected", "数据组已连接")
-                    : T("Connect text or data as group", "数据组：接文本或数据"));
+                    ? T("Condition connected", "条件已连接")
+                    : T("Connect text or data as condition", "条件：接文本或数据"));
                 y += 20;
                 float third = (w - 8) / 3;
                 LogicButton(node, BranchMode.And, "logic-and", new Rect(x, y, third, 24), T("AND", "与"));
@@ -664,15 +677,18 @@ internal sealed partial class RuleEditor
                 LogicButton(node, BranchMode.Not, "logic-not", new Rect(x + (third + 4) * 2, y, third, 24), T("NOT", "非"));
                 y += 28;
             }
-            string choose = node.Kind == GraphKind.Source ? T("Choose subset…", "选择数据子集…") : T("Choose condition…", "选择判断条件…");
-            if (GraphCardButton(node, "choose", new Rect(x, y, w - 62, 24), choose))
-                PickScriptPredicate(node.Predicate, predicate =>
-                {
-                    if (node.AllItems || predicate.ToScript() != node.Predicate?.ToScript())
-                        EditGraph(() => { node.AllItems = false; node.Predicate = predicate; });
-                });
-            if (GraphCardButton(node, "clear", new Rect(x + w - 58, y, 58, 24), T("Clear", "清除"), enabled: node.AllItems || node.Predicate != null))
-                EditGraph(() => { node.AllItems = false; node.Predicate = null; });
+            else
+            {
+                string choose = node.Kind == GraphKind.Source ? T("Choose subset…", "选择数据子集…") : T("Choose condition…", "选择判断条件…");
+                if (GraphCardButton(node, "choose", new Rect(x, y, w - 62, 24), choose))
+                    PickScriptPredicate(node.Predicate, predicate =>
+                    {
+                        if (node.AllItems || predicate.ToScript() != node.Predicate?.ToScript())
+                            EditGraph(() => { node.AllItems = false; node.Predicate = predicate; node.Preset = InputPreset.None; });
+                    });
+                if (GraphCardButton(node, "clear", new Rect(x + w - 58, y, 58, 24), T("Clear", "清除"), enabled: node.AllItems || node.Predicate != null))
+                    EditGraph(() => { node.AllItems = false; node.Predicate = null; node.Preset = InputPreset.None; });
+            }
         }
         else if (node.Kind == GraphKind.Text)
         {
@@ -727,7 +743,7 @@ internal sealed partial class RuleEditor
     {
         if (node.Kind == GraphKind.Module) return port.Name;
         if (node.Kind is GraphKind.If or GraphKind.Branch && output) return index == 0 ? T("True", "真") : T("False", "假");
-        if (node.Kind == GraphKind.Branch && !output) return index == 0 ? T("Data", "数据") : T("Group", "数据组");
+        if (node.Kind == GraphKind.Branch && !output) return index == 0 ? T("Data", "数据") : T("Condition", "条件");
         if (node.Kind is GraphKind.And or GraphKind.Or && !output) return index == 0 ? "A" : "B";
         if (node.Kind == GraphKind.Regex && !output) return index switch
         {
@@ -746,7 +762,7 @@ internal sealed partial class RuleEditor
         };
         if (node.Kind == GraphKind.Text) return T("Static item IDs. Can also feed text inputs such as a regex pattern.", "静态物品 ID 数据，也可接入正则表达式等文本输入。");
         if (node.Kind == GraphKind.Branch && !output && index == 1)
-            return T("Text/static group or data, combined with the condition by the selected AND/OR/NOT mode.", "接文本/静态组或数据，与卡内条件按所选的 AND/OR/NOT 组合。");
+            return T("Condition to test: text/static group, data or a condition from another block.", "要判断的条件：文本/静态组、数据或其他积木输出的条件。");
         if (!output && port.Signal == GraphSignal.Data) return T("Accepts data or text", "接受数据或文本");
         if (output && port.Signal == GraphSignal.Text) return T("Connect to text or data inputs", "可接文本或数据输入");
         return GraphPortLabel(node, output, index, port) + " · " + GraphSignalLabel(port.Signal);

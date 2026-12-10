@@ -34,12 +34,14 @@
       "required": ["name"],
       "oneOf": [
         { "required": ["match"] },
-        { "required": ["script"] }
+        { "required": ["script"] },
+        { "required": ["scriptFile"] }
       ],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "pattern": "\\S" },
-        "script": { "type": "string", "pattern": "\\S", "description": "JavaScript condition function body. Mutually exclusive with match." },
+        "script": { "type": "string", "pattern": "\\S", "description": "JavaScript condition function body. Mutually exclusive with match and scriptFile." },
+        "scriptFile": { "type": "string", "pattern": "\\S", "description": "Path to a .js condition file, relative to the rule directory. Mutually exclusive with match and script." },
         "match": {
           "type": "object",
           "minProperties": 1,

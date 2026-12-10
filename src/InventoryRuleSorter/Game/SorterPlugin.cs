@@ -20,7 +20,7 @@ internal sealed partial class SorterPlugin : BaseUnityPlugin
         rulesDirectory = Path.Combine(Path.GetDirectoryName(Info.Location)!, "rules");
         try
         {
-            InventorySortApi.SetCurrentProfile(ProfileStore.Load(rulesDirectory));
+            InventorySortApi.SetCurrentProfile(ProfileStore.LoadWithDefaults(rulesDirectory));
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
             error is Newtonsoft.Json.JsonException || error is ArgumentException || error is InvalidDataException)

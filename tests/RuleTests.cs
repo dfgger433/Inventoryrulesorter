@@ -4,6 +4,7 @@ using System.Linq;
 using System.Collections.Generic;
 using InventoryRuleSorter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Newtonsoft.Json.Linq;
 
 namespace SorterTests;
 
@@ -365,7 +366,7 @@ public sealed class RuleTests
             var updated = new SortProfile(loaded.Rules, new[] { new CustomTag("工具", new[] { "machete_part" }) });
             ProfileStore.Save(directory, updated);
             CollectionAssert.AreEqual(input, InventorySortApi.Sort(input, ProfileStore.Load(directory)).ToArray());
-            Assert.IsTrue(File.Exists(Path.Combine(directory + ".bak", "tags", "definitions.json")));
+            Assert.IsTrue(Directory.GetFiles(Path.Combine(directory + ".bak", "tags"), "*.json").Length > 0);
             Assert.AreEqual("future_mod_tool", loaded.CustomTags.Single().ItemIds.Single(id => id == "future_mod_tool"));
         });
     }
@@ -381,6 +382,123 @@ public sealed class RuleTests
             var reloaded = ProfileStore.Load(directory);
             Assert.AreEqual(0, reloaded.Rules.Count);
             Assert.AreEqual("my_mod.blade", reloaded.CustomTags.Single().ItemIds.Single());
+        });
+    }
+
+    [TestMethod]
+    public void ShippedDefaultDynamicGroupIsAvailable()
+    {
+        var profile = ProfileStore.LoadWithDefaults(Path.Combine(AppContext.BaseDirectory, "rules"));
+        var tag = profile.CustomTags.Single(custom => custom.Name == "动态工具");
+        var tool = Item("tool", null, null).WithCraftingRoles(CraftingRole.Tool);
+        var material = Item("material", null, null).WithCraftingRoles(CraftingRole.Material);
+        var materialTool = Item("material_tool", null, null).WithCraftingRoles(CraftingRole.Tool | CraftingRole.Material);
+        var cutterHammer = new ItemInfo("multi", null, null, true, null, null,
+            craftingQualities: new[] { new KeyValuePair<string, double>("cutting", 1), new KeyValuePair<string, double>("hammering", 1) });
+        var plain = Item("plain", null, null);
+        Assert.IsTrue(profile.HasCustomTag(tool, tag.Name));
+        Assert.IsTrue(profile.HasCustomTag(cutterHammer, tag.Name));
+        Assert.IsFalse(profile.HasCustomTag(material, tag.Name));
+        Assert.IsFalse(profile.HasCustomTag(materialTool, tag.Name));
+        Assert.IsFalse(profile.HasCustomTag(plain, tag.Name));
+        Assert.AreEqual(0, ProfileStore.Load(Path.Combine(AppContext.BaseDirectory, "rules")).CustomTags.Count(custom => custom.Name == "动态工具"));
+    }
+
+    [TestMethod]
+    public void PlayerTagsWinOverShippedDefaults()
+    {
+        string root = Path.Combine(AppContext.BaseDirectory, "defaults-" + Guid.NewGuid().ToString("N"));
+        string rules = Path.Combine(root, "rules");
+        string defaults = Path.Combine(root, "default-tags");
+        Directory.CreateDirectory(Path.Combine(rules, "tags"));
+        Directory.CreateDirectory(defaults);
+        try
+        {
+            File.WriteAllText(Path.Combine(defaults, "default.json"), "{\"name\":\"动态工具\",\"itemIds\":[\"from_default\"]}");
+            File.WriteAllText(Path.Combine(rules, "tags", "player.json"), "{\"name\":\"动态工具\",\"itemIds\":[\"from_player\"]}");
+            var merged = ProfileStore.LoadWithDefaults(rules);
+            Assert.AreEqual("from_player", merged.CustomTags.Single().ItemIds.Single());
+            Assert.IsFalse(ProfileStore.Load(rules).CustomTags.Any(tag => tag.ItemIds.Contains("from_default")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void SavingSplitsCustomTagsAndScriptsIntoTheirOwnFiles()
+    {
+        WithRuleDirectory(directory =>
+        {
+            const string groupScript = "return role('tool');";
+            const string tagScript = "return group('Tools');";
+            var rule = new SortRule(new[] { new RuleGroup("Tools", new DynamicTagCondition(groupScript)) }, displayName: "Workshop");
+            var profile = new SortProfile(new[] { rule }, new[]
+            {
+                new CustomTag("Tools", new[] { "machete" }),
+                new CustomTag("Fluid", Array.Empty<string>(), new DynamicTagCondition(tagScript)),
+            });
+            ProfileStore.Save(directory, profile);
+
+            string ruleFile = Path.Combine(directory, "0001.json");
+            string ruleJson = File.ReadAllText(ruleFile);
+            Assert.IsFalse(ruleJson.Contains("\"script\"", StringComparison.Ordinal));
+            string ruleScript = JObject.Parse(ruleJson)["groups"]![0]!["scriptFile"]!.Value<string>()!;
+            Assert.AreEqual(groupScript, File.ReadAllText(Path.Combine(directory, ruleScript.Replace('/', Path.DirectorySeparatorChar))));
+
+            string[] tagFiles = Directory.GetFiles(Path.Combine(directory, "tags"), "*.json");
+            Assert.AreEqual(2, tagFiles.Length);
+            Assert.IsFalse(File.Exists(Path.Combine(directory, "tags", "definitions.json")));
+            var scriptTag = tagFiles.Select(File.ReadAllText).Select(JObject.Parse).Single(tag => tag["scriptFile"] != null);
+            string tagScriptPath = scriptTag["scriptFile"]!.Value<string>()!;
+            Assert.AreEqual(tagScript, File.ReadAllText(Path.Combine(directory, tagScriptPath.Replace('/', Path.DirectorySeparatorChar))));
+
+            var reloaded = ProfileStore.Load(directory);
+            Assert.AreEqual(groupScript, reloaded.Rules.Single().Groups.Single().Condition!.Script);
+            Assert.AreEqual(tagScript, reloaded.CustomTags.Single(tag => tag.Name == "Fluid").Condition!.Script);
+            Assert.AreEqual("machete", reloaded.CustomTags.Single(tag => tag.Name == "Tools").ItemIds.Single());
+        });
+    }
+
+    [TestMethod]
+    public void LegacyInlineScriptsLoadAndMigrateToScriptFiles()
+    {
+        WithRuleDirectory(directory =>
+        {
+            Directory.CreateDirectory(Path.Combine(directory, "tags"));
+            File.WriteAllText(Path.Combine(directory, "0001.json"),
+                "{\"kind\":\"Group\",\"groups\":[{\"name\":\"Old\",\"script\":\"return quality('cutting');\"}]}");
+            File.WriteAllText(Path.Combine(directory, "tags", "definitions.json"),
+                "{\"Tools\":[\"machete\"],\"Fluid\":{\"itemIds\":[\"bottle\"],\"script\":\"return tag('metal');\"}}");
+            var profile = ProfileStore.Load(directory);
+            Assert.AreEqual("return quality('cutting');", profile.Rules.Single().Groups.Single().Condition!.Script);
+            Assert.AreEqual(2, profile.CustomTags.Count);
+
+            ProfileStore.Save(directory, profile);
+            Assert.IsFalse(File.Exists(Path.Combine(directory, "tags", "definitions.json")));
+            Assert.AreEqual(2, Directory.GetFiles(Path.Combine(directory, "tags"), "*.json").Length);
+            var reloaded = ProfileStore.Load(directory);
+            Assert.AreEqual("return quality('cutting');", reloaded.Rules.Single().Groups.Single().Condition!.Script);
+            Assert.AreEqual("return tag('metal');", reloaded.CustomTags.Single(tag => tag.Name == "Fluid").Condition!.Script);
+        });
+    }
+
+    [TestMethod]
+    public void ScriptFilesStayInsideTheRuleDirectory()
+    {
+        WithRuleDirectory(directory =>
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "0001.json"),
+                "{\"kind\":\"Group\",\"groups\":[{\"name\":\"Bad\",\"scriptFile\":\"../outside.js\"}]}");
+            var error = Assert.ThrowsExactly<InvalidDataException>(() => ProfileStore.Load(directory));
+            StringAssert.Contains(error.Message, "leaves the rule directory");
+
+            File.WriteAllText(Path.Combine(directory, "0001.json"),
+                "{\"kind\":\"Group\",\"groups\":[{\"name\":\"Missing\",\"scriptFile\":\"scripts/missing.js\"}]}");
+            error = Assert.ThrowsExactly<InvalidDataException>(() => ProfileStore.Load(directory));
+            StringAssert.Contains(error.Message, "was not found");
         });
     }
 

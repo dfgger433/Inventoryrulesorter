@@ -8,6 +8,7 @@ namespace InventoryRuleSorter;
 internal enum GraphKind { Input, Include, Exclude, If, Predicate, True, False, And, Or, Not, Module, Inlet, Outlet, Source, Condition, Branch, Text, Regex }
 internal enum GraphSignal { Data, Condition, Text }
 internal enum BranchMode { And, Or, Not }
+internal enum InputPreset { None, AllItems, Fluids, Everything }
 
 internal readonly struct GraphPort
 {
@@ -66,6 +67,7 @@ internal sealed class GraphNode
     internal string Name { get => name; set => name = value ?? throw new ArgumentNullException(nameof(value)); }
     internal ScriptPredicate? Predicate { get; set; }
     internal BranchMode Logic { get; set; } = BranchMode.And;
+    internal InputPreset Preset { get; set; } = InputPreset.None;
     internal bool AllItems { get; set; }
     internal string? Text { get; set; }
     internal BlockGraph? Body { get; }
@@ -240,6 +242,9 @@ internal sealed class BlockGraph
         // literal value may also feed a regex pattern or a text module port.
         if (output.Value.Signal == GraphSignal.Text && input.Value.Signal == GraphSignal.Data) return null;
         if (source.Kind == GraphKind.Text && input.Value.Signal == GraphSignal.Text) return null;
+        // The IF condition input accepts both a data group and a condition from legacy blocks:
+        // both are per-item boolean tests in the compiled script.
+        if (target.Kind == GraphKind.Branch && edge.Input == 1) return null;
         return $"Cannot connect a {output.Value.Signal} output to a {input.Value.Signal} input.";
     }
 
