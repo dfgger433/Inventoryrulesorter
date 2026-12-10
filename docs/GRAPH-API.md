@@ -1,0 +1,99 @@
+# 其他 Mod 使用积木图 API
+
+`InventoryRuleSorter.RuleGraphV1` 从插件 **0.2.0** 开始提供。调用方引用发布包的 `InventoryRuleSorter.dll`，并在自己的插件类上声明 `[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.2.0")]`。写好积木和连线后，可以把同一张图用作排序规则或自定义标签。生成的脚本携带节点位置、连线和模块接口，玩家可以在图形编辑器中打开。
+
+## 示例一：让医疗用品排在前面
+
+下面的代码在调用方自己的列表上应用规则。`If` 的数据输入接待分类的物品，条件输入接 `matches("Category", "medical")`。只有走真分支的物品进入「医疗」组。不同物品打平时保留输入顺序。
+
+```csharp
+using System;
+using InventoryRuleSorter;
+using Block = InventoryRuleSorter.RuleGraphV1.Block;
+
+var graph = new RuleGraphV1();
+int items = graph.Add(Block.Input, 16, 24);
+int medical = graph.AddPredicate("matches", "Category", "medical", 16, 144);
+int branch = graph.Add(Block.If, 240, 72);
+int include = graph.Add(Block.Include, 464, 24);
+graph.Connect(items, 0, branch, 0);
+graph.Connect(medical, 0, branch, 1);
+graph.Connect(branch, 0, include, 0);
+
+SortRule rule = graph.BuildRule("医疗", displayName: "急救用品优先");
+var profile = new SortProfile(new[] { rule });
+var wrench = new ItemInfo("wrench", "扳手", null, true, "tool", null);
+var bandage = new ItemInfo("bandage", "绷带", null, true, "medical", null);
+var ordered = InventorySortApi.Sort(new[] { wrench, bandage }, profile);
+// ordered[0] 是绷带，ordered[1] 是扳手。
+
+DynamicTagCondition condition = graph.BuildCondition();
+var tag = new CustomTag("急救用品", Array.Empty<string>(), condition);
+var tagged = new SortProfile(Array.Empty<SortRule>(), new[] { tag });
+bool acceptsBandage = tagged.HasCustomTag(bandage, "急救用品"); // true
+```
+
+`BuildRule(groupName, displayName, descending)` 创建只有一个组的 `SortRule`。如需多个优先级，可将每张图的 `BuildCondition()` 传给 `new RuleGroup(name, condition)`，再按顺序将这些组传给 `new SortRule(groups)`。`BuildScript()` 返回可写入规则组或自定义标签 `script` 字段的完整 JavaScript 函数体。保留整个字符串，图形编辑器才能复原原始布局。编译得到的规则和条件都是快照，后续对构建器的修改在下一次编译时生效。引用标签、规则或规则组的名称会在创建 `SortProfile` 时绑定。[谓词与脚本格式](DYNAMIC-TAGS.md) · [规则文件格式](RULE-JSON.md)
+
+## 示例二：嵌套模块并优先排除损坏物品
+
+一件物品命中任一 `Include` 且没有命中任何 `Exclude` 时才入组。下面把全部物品送往 `Include`，同时将 `damaged` 标签的检测结果送入「筛除」模块。模块的输出把损坏物品送往 `Exclude`，因此两个终点都收到的物品仍会被排除。
+
+```csharp
+using InventoryRuleSorter;
+using Block = InventoryRuleSorter.RuleGraphV1.Block;
+using Signal = InventoryRuleSorter.RuleGraphV1.Signal;
+
+var graph = new RuleGraphV1();
+int source = graph.Add(Block.Input, 12, 10);
+int damaged = graph.AddPredicate("tag", "damaged", x: 12, y: 112);
+int filter = graph.AddModule("筛除", out var body, 222.5f, 64);
+int include = graph.Add(Block.Include, 442, 20);
+int exclude = graph.Add(Block.Exclude, 442, 120);
+
+int dataIn = body.AddInlet("物品", Signal.Data, 8, 16);
+int testIn = body.AddInlet("要排除？", Signal.Condition, 8, 160);
+int pass = body.AddModule("条件直通", out var nested, 190, 160);
+int nestedIn = nested.AddInlet("进入", Signal.Condition, 16, 40);
+int nestedOut = nested.AddOutlet("离开", Signal.Condition, 208, 40);
+nested.Connect(nestedIn, 0, nestedOut, 0);
+
+int branch = body.Add(Block.If, 390, 64);
+int rejected = body.AddOutlet("被排除的物品", Signal.Data, 580, 64);
+body.Connect(testIn, 0, pass, nestedIn);
+body.Connect(pass, nestedOut, branch, 1);
+body.Connect(dataIn, 0, branch, 0);
+body.Connect(branch, 0, rejected, 0);
+
+graph.Connect(source, 0, include, 0);
+graph.Connect(source, 0, filter, dataIn);
+graph.Connect(damaged, 0, filter, testIn);
+graph.Connect(filter, rejected, exclude, 0);
+SortRule rule = graph.BuildRule("可用物品");
+```
+
+## 节点和端口
+
+`Connect(from, output, to, input)` 连接同一张图中的两个节点。一个输出可以分给多个输入。向已有连线的输入建立有效连接会替换原连线。端口类型必须相同，且连接后的图必须无环。节点 ID 仅在返回它的构建器中有意义。模块内部的 `AddInlet` 和 `AddOutlet` 返回值同时也是父图连接模块时使用的端口编号。保存这些返回值即可给接口命名、安排位置并连线。
+
+| 积木 | 输入端口 | 输出端口 |
+| --- | --- | --- |
+| `Block.Input`（顶层） | 无 | `0` 当前物品数据 |
+| `Block.Include` / `Block.Exclude`（顶层） | `0` 数据 | 无 |
+| `Block.If` | `0` 数据，`1` 条件 | `0` 条件为真时的数据，`1` 条件为假时的数据 |
+| `AddPredicate(...)` / `Block.True` / `Block.False` | 无 | `0` 条件 |
+| `Block.And` / `Block.Or` | `0` 条件，`1` 条件 | `0` 条件 |
+| `Block.Not` | `0` 条件 | `0` 条件 |
+| `AddInlet(...)`（模块内） | 来自父图 | 模块内 `0`，类型由 `Signal` 指定 |
+| `AddOutlet(...)`（模块内） | 模块内 `0`，类型由 `Signal` 指定 | 送往父图 |
+| `AddModule(...)` | 该模块各入口节点的 ID | 该模块各出口节点的 ID |
+
+`AddPredicate(function, first, second, x, y)` 接受固定字符串参数。`hasQuality` 无参数，`tag`、`quality`、`role`、`group`、`rule` 各用一个参数，`matches` 和 `ruleGroup` 各用两个参数。`x`、`y` 为所属画布中的有限浮点数，缺省均为 `0`。
+
+请对最外层的构建器调用 `BuildScript()`、`BuildCondition()` 或 `BuildRule()`。至少一个终点需要接入数据，所有参与结果计算的输入都需要连线。只连接 `Exclude` 时没有物品入组。错误的节点、端口、参数或超限图会在构造、连接或编译时抛出 `ArgumentException` 或其子类。
+
+## 兼容策略
+
+`V1` 是图 API 的主版本。后续更新可添加类型、方法、重载和枚举成员。已发布成员保留其签名、参数名、缺省值、枚举数值和端口语义。需要破坏这些约定的设计使用新的主版本入口（例如 `RuleGraphV2`），让现有 Mod 可以继续使用 `RuleGraphV1`。调用方能直接使用的归档形式是完整脚本字符串，布局注释的内部编码由编辑器管理。
+
+程序集标识保持 `InventoryRuleSorter, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null`。插件功能版本和程序集版本分别维护。打包测试在实际出包的 DLL 上检查此标识、图构建器及枚举的已发布签名，以及 `InventorySortApi` 的活动方案属性、读写方案、读取规则文件和目录、两种 `Sort` 重载。行为测试通过实际排序、动态标签匹配和布局重开验证上述示例。仓库中的 `scripts/Test-PublicApi.ps1` 还按 `tests/public-api-v1.txt` 逐项核对从 0.1.0 DLL 提取的公开接口，包括 `GameItemCatalog`、构造器和枚举。
