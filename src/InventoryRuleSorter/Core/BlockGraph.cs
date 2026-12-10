@@ -101,9 +101,8 @@ internal sealed class GraphNode
 
     internal IReadOnlyList<GraphPort> Outputs => Kind switch
     {
-        GraphKind.Input or GraphKind.Source or GraphKind.Condition or GraphKind.Regex => Data,
+        GraphKind.Input or GraphKind.Source or GraphKind.Condition or GraphKind.Regex or GraphKind.Text => Data,
         GraphKind.If or GraphKind.Branch => Branches,
-        GraphKind.Text => TextPort,
         GraphKind.Predicate or GraphKind.True or GraphKind.False or GraphKind.And or GraphKind.Or or GraphKind.Not => Condition,
         GraphKind.Inlet => BoundaryPort,
         GraphKind.Module => Body!.Project(GraphKind.Outlet),
@@ -231,7 +230,11 @@ internal sealed class BlockGraph
         if (!output.HasValue) return $"{source.Name} has no output with ID {edge.Output}.";
         var input = FindPort(target.Inputs, edge.Input);
         if (!input.HasValue) return $"{target.Name} has no input with ID {edge.Input}.";
-        if (output.Value.Signal == input.Value.Signal || (output.Value.Signal == GraphSignal.Text && input.Value.Signal == GraphSignal.Data)) return null;
+        if (output.Value.Signal == input.Value.Signal) return null;
+        // Text stays literal only across text boundaries. A text block is data first, but its
+        // literal value may also feed a regex pattern or a text module port.
+        if (output.Value.Signal == GraphSignal.Text && input.Value.Signal == GraphSignal.Data) return null;
+        if (source.Kind == GraphKind.Text && input.Value.Signal == GraphSignal.Text) return null;
         return $"Cannot connect a {output.Value.Signal} output to a {input.Value.Signal} input.";
     }
 

@@ -37,7 +37,7 @@ public sealed class BlockGraphBindingTests
         Check(GraphKind.Condition, new[] { data }, data);
         Check(GraphKind.Branch, new[] { data }, data, data);
         Check(GraphKind.Regex, new[] { data, text, data }, data);
-        Check(GraphKind.Text, Array.Empty<GraphSignal>(), text);
+        Check(GraphKind.Text, Array.Empty<GraphSignal>(), data);
         Assert.AreEqual(0, graph.Edges.Count);
         Assert.ThrowsExactly<ArgumentException>(() => Add(new BlockGraph(true), GraphKind.Source));
     }

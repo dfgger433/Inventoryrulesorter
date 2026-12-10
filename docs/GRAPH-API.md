@@ -74,21 +74,18 @@ SortRule rule = graph.BuildRule("可用物品");
 
 ## 示例三：条件、文本与正则
 
-输入源默认不带绑定，需要调用 `BindCurrentItem`（全部物品，全部通过）或 `BindPredicate`（只通过命中判断的物品；界面里的「流体」就是 `matches("HasLiquid", "true")`）。条件模块把数据输入与自身选择的判断合并，效果等同 `数据 && 判断`。文本积木保存原文；接到数据口时按每行一个静态物品 ID 处理。正则积木的输入 1 接待筛内容，输入 2 接正则文本，输入 3 是可选范围。
+输入源默认不带绑定，需要调用 `BindCurrentItem`（全部物品，全部通过）或 `BindPredicate`（只通过命中判断的物品；界面里的「流体」就是 `matches("HasLiquid", "true")`）。文本积木的输出是数据，每行一个静态物品 ID；把它接到文本输入（例如正则表达式的文本口）时则保留原文。正则积木的输入 1 接待筛内容，输入 2 接正则文本，输入 3 是可选范围。
 
 ```csharp
 using InventoryRuleSorter;
 using Block = InventoryRuleSorter.RuleGraphV1.Block;
 
 var graph = new RuleGraphV1();
-int source = graph.AddSource(12, 12);
-graph.BindCurrentItem(source);
-int metal = graph.Add(Block.Condition, 220, 80);
-graph.BindPredicate(metal, "tag", "metal");
+int metal = graph.AddSource(12, 12);
+graph.BindPredicate(metal, "tag", "metal"); // 条件筛选直接绑定在输入上
 int pattern = graph.AddText("^ore", 12, 220);
 int regex = graph.AddRegex(460, 120);
 int include = graph.Add(Block.Include, 700, 120);
-graph.Connect(source, 0, metal, 0);
 graph.Connect(metal, 0, regex, 0);   // 数据输入：按物品字段匹配
 graph.Connect(pattern, 0, regex, 1); // 文本输入：正则表达式
 graph.Connect(regex, 0, include, 0);
@@ -113,10 +110,10 @@ DynamicTagCondition condition = ids.BuildCondition(); // textIds("machete\n  kni
 | `Block.Input`（顶层） | 无 | `0` 当前物品数据 |
 | `AddSource(...)` / `Block.Source`（顶层） | 无 | `0` 绑定后的物品数据；未绑定时编译报错 |
 | `Block.Include` / `Block.Exclude`（顶层） | `0` 数据 | 无 |
-| `Block.Condition` | `0` 数据 | `0` 同时满足数据输入与绑定判断的物品 |
+| `Block.Condition`（旧版，新建画布不再提供） | `0` 数据 | `0` 同时满足数据输入与绑定判断的物品 |
 | `Block.Branch` | `0` 数据 | `0` 满足绑定判断的数据，`1` 不满足判断的数据 |
 | `Block.If` | `0` 数据，`1` 条件 | `0` 条件为真时的数据，`1` 条件为假时的数据 |
-| `Block.Text` / `AddText(...)` | 无 | `0` 文本；数据输入把它当静态 ID 名单 |
+| `Block.Text` / `AddText(...)` | 无 | `0` 数据：每行一个静态物品 ID；也可接入正则的文本口，保留原文 |
 | `Block.Regex` / `AddRegex(...)` | `0` 待筛内容（数据或文本），`1` 正则文本，`2` 可选范围数据 | `0` 匹配内容（数据） |
 | `AddPredicate(...)` / `Block.True` / `Block.False`（旧版） | 无 | `0` 条件 |
 | `Block.And` / `Block.Or`（旧版） | `0` 条件，`1` 条件 | `0` 条件 |

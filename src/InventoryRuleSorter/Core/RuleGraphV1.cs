@@ -36,7 +36,7 @@ public sealed class RuleGraphV1
         Condition = 11,
         /// <summary>Routes data input 0 to outputs 0 and 1 according to the bound condition.</summary>
         Branch = 12,
-        /// <summary>Supplies fixed text on text output 0. Data inputs read it as static item IDs, one per line.</summary>
+        /// <summary>Supplies static item IDs, one per line, on data output 0. Text inputs read the raw text.</summary>
         Text = 13,
         /// <summary>Filters data or text input 0 with the pattern at text input 1, optionally scoped by data input 2.</summary>
         Regex = 14,
@@ -90,7 +90,7 @@ public sealed class RuleGraphV1
     /// <returns>The new node ID in this graph.</returns>
     public int AddSource(float x = 0, float y = 0) => Add(Block.Source, x, y);
 
-    /// <summary>Adds a text module holding literal lines. Data inputs read them as item IDs.</summary>
+    /// <summary>Adds a text module holding literal lines. Its data output is a static ID group.</summary>
     /// <param name="text">The exact text, including spaces and line breaks. An empty string matches no IDs.</param>
     /// <param name="x">Horizontal canvas position.</param>
     /// <param name="y">Vertical canvas position.</param>

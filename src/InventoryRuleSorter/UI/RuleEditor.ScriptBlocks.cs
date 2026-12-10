@@ -10,8 +10,8 @@ internal sealed partial class RuleEditor
 {
     private static readonly Rect GraphViewport = new(16, 108, 796, 298);
     private const float GraphCardWidth = 152, GraphExpandedWidth = 224, GraphHeaderHeight = 24, GraphPortPitch = 21;
-    private static readonly GraphKind[] RootPalette = { GraphKind.Source, GraphKind.Condition, GraphKind.Branch, GraphKind.Text, GraphKind.Regex, GraphKind.Include, GraphKind.Exclude, GraphKind.Module };
-    private static readonly GraphKind[] ModulePalette = { GraphKind.Inlet, GraphKind.Outlet, GraphKind.Condition, GraphKind.Branch, GraphKind.Text, GraphKind.Regex, GraphKind.Module };
+    private static readonly GraphKind[] RootPalette = { GraphKind.Source, GraphKind.Branch, GraphKind.Text, GraphKind.Regex, GraphKind.Include, GraphKind.Exclude, GraphKind.Module };
+    private static readonly GraphKind[] ModulePalette = { GraphKind.Inlet, GraphKind.Outlet, GraphKind.Branch, GraphKind.Text, GraphKind.Regex, GraphKind.Module };
     private enum GraphGesture { None, Move, Pan, Wire, Palette }
 
     private BlockGraph blockGraph = null!;
@@ -705,6 +705,7 @@ internal sealed partial class RuleEditor
             1 => T("Connect the regular expression as text", "连接写有正则表达式的文本积木"),
             _ => T("Optional scope. Connect data or one item ID per line.", "可选范围，可接数据或每行一个物品 ID 的文本。")
         };
+        if (node.Kind == GraphKind.Text) return T("Static item IDs. Can also feed text inputs such as a regex pattern.", "静态物品 ID 数据，也可接入正则表达式等文本输入。");
         if (!output && port.Signal == GraphSignal.Data) return T("Accepts data or text", "接受数据或文本");
         if (output && port.Signal == GraphSignal.Text) return T("Connect to text or data inputs", "可接文本或数据输入");
         return GraphPortLabel(node, output, index, port) + " · " + GraphSignalLabel(port.Signal);
