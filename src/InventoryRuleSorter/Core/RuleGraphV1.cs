@@ -30,6 +30,16 @@ public sealed class RuleGraphV1
         Or = 8,
         /// <summary>Negates condition input 0 on output 0.</summary>
         Not = 9,
+        /// <summary>Supplies the current item, or a bound subset, on data output 0 in the root graph.</summary>
+        Source = 10,
+        /// <summary>Passes data input 0 only for items matching the bound condition.</summary>
+        Condition = 11,
+        /// <summary>Routes data input 0 to outputs 0 and 1 according to the bound condition.</summary>
+        Branch = 12,
+        /// <summary>Supplies fixed text on text output 0. Data inputs read it as static item IDs, one per line.</summary>
+        Text = 13,
+        /// <summary>Filters data or text input 0 with the pattern at text input 1, optionally scoped by data input 2.</summary>
+        Regex = 14,
     }
 
     /// <summary>Identifies the type of a module port. Numeric values are part of the V1 API.</summary>
@@ -39,6 +49,8 @@ public sealed class RuleGraphV1
         Data = 1,
         /// <summary>A boolean test for the current item.</summary>
         Condition = 2,
+        /// <summary>Literal text. Text inputs preserve it; data inputs read it as static item IDs.</summary>
+        Text = 3,
     }
 
     private readonly BlockGraph graph;
@@ -64,8 +76,67 @@ public sealed class RuleGraphV1
         Block.And => GraphKind.And,
         Block.Or => GraphKind.Or,
         Block.Not => GraphKind.Not,
+        Block.Source => GraphKind.Source,
+        Block.Condition => GraphKind.Condition,
+        Block.Branch => GraphKind.Branch,
+        Block.Text => GraphKind.Text,
+        Block.Regex => GraphKind.Regex,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     }, x, y).Id;
+
+    /// <summary>Adds an item source with no binding. Bind it before compiling.</summary>
+    /// <param name="x">Horizontal canvas position.</param>
+    /// <param name="y">Vertical canvas position.</param>
+    /// <returns>The new node ID in this graph.</returns>
+    public int AddSource(float x = 0, float y = 0) => Add(Block.Source, x, y);
+
+    /// <summary>Adds a text module holding literal lines. Data inputs read them as item IDs.</summary>
+    /// <param name="text">The exact text, including spaces and line breaks. An empty string matches no IDs.</param>
+    /// <param name="x">Horizontal canvas position.</param>
+    /// <param name="y">Vertical canvas position.</param>
+    /// <returns>The new node ID in this graph.</returns>
+    public int AddText(string text, float x = 0, float y = 0)
+    {
+        if (text == null) throw new ArgumentNullException(nameof(text));
+        var node = graph.Add(GraphKind.Text, x, y);
+        node.Text = text;
+        return node.Id;
+    }
+
+    /// <summary>Adds a regex module. Wire content into input 0 and its pattern into input 1.</summary>
+    /// <param name="x">Horizontal canvas position.</param>
+    /// <param name="y">Vertical canvas position.</param>
+    /// <returns>The new node ID in this graph.</returns>
+    public int AddRegex(float x = 0, float y = 0) => Add(Block.Regex, x, y);
+
+    /// <summary>Binds a source to the current item, passing every item it receives.</summary>
+    /// <param name="node">A node created by <see cref="AddSource"/> in this graph.</param>
+    public void BindCurrentItem(int node)
+    {
+        var target = Find(node);
+        if (target.Kind != GraphKind.Source)
+            throw new ArgumentException("Only a source block can bind the current item.", nameof(node));
+        target.AllItems = true;
+        target.Predicate = null;
+    }
+
+    /// <summary>Binds a source, condition or branch block to a built-in condition.</summary>
+    /// <param name="node">A node created in this graph that accepts a condition.</param>
+    /// <param name="function">A built-in name such as <c>tag</c>, <c>matches</c> or <c>hasQuality</c>.</param>
+    /// <param name="first">The first literal argument, or an empty string for a zero-argument predicate.</param>
+    /// <param name="second">The second literal argument for a two-argument predicate.</param>
+    public void BindPredicate(int node, string function, string first = "", string second = "")
+    {
+        var predicate = new ScriptPredicate(function, first, second);
+        var target = Find(node);
+        if (target.Kind is not (GraphKind.Source or GraphKind.Condition or GraphKind.Branch or GraphKind.Predicate))
+            throw new ArgumentException("Only a source, condition or branch block accepts a condition.", nameof(node));
+        target.Predicate = predicate;
+        target.AllItems = false;
+    }
+
+    private GraphNode Find(int node) => graph.Find(node) ??
+        throw new ArgumentException("The node does not belong to this graph.", nameof(node));
 
     /// <summary>Adds a built-in JavaScript predicate with condition output 0.</summary>
     /// <param name="function">A built-in name such as <c>tag</c>, <c>matches</c> or <c>hasQuality</c>.</param>
@@ -122,6 +193,7 @@ public sealed class RuleGraphV1
         {
             Signal.Data => GraphSignal.Data,
             Signal.Condition => GraphSignal.Condition,
+            Signal.Text => GraphSignal.Text,
             _ => throw new ArgumentOutOfRangeException(nameof(signal)),
         };
         var node = graph.Add(kind, x, y);

@@ -16,20 +16,7 @@ internal static class BlockGraphFile
     private const int MaxEncodedLength = 512 * 1024;
     private static readonly char[] LineTerminators = { '\r', '\n', '\u2028', '\u2029' };
 
-    internal static BlockGraph Starter()
-    {
-        var graph = new BlockGraph();
-        var input = graph.Add(GraphKind.Input, 24, 22);
-        var condition = graph.Add(GraphKind.False, 24, 125);
-        var branch = graph.Add(GraphKind.If, 250, 54);
-        var include = graph.Add(GraphKind.Include, 492, 22);
-        var exclude = graph.Add(GraphKind.Exclude, 492, 140);
-        graph.Connect(input.Id, 0, branch.Id, 0);
-        graph.Connect(condition.Id, 0, branch.Id, 1);
-        graph.Connect(branch.Id, 0, include.Id, 0);
-        graph.Connect(branch.Id, 1, exclude.Id, 0);
-        return graph;
-    }
+    internal static BlockGraph Starter() => new();
 
     private static int LayoutStart(string source)
     {
@@ -61,6 +48,8 @@ internal static class BlockGraphFile
             var record = new JObject { ["id"] = node.Id, ["kind"] = node.Kind.ToString(), ["x"] = node.X, ["y"] = node.Y };
             if (node.Name != node.Kind.ToString()) record["name"] = node.Name;
             if (node.IsBoundary) record["signal"] = node.Signal.ToString();
+            if (node.AllItems) record["allItems"] = true;
+            if (node.Text != null) record["text"] = node.Text;
             if (node.Predicate is ScriptPredicate test) record["test"] = new JArray(test.Function, test.First, test.Second);
             if (node.Body is BlockGraph body) record["body"] = Encode(body);
             nodes.Add(record);
@@ -120,9 +109,20 @@ internal static class BlockGraphFile
                 if (!node.IsBoundary) throw InvalidLayout();
                 node.Signal = EnumValue<GraphSignal>(signal);
             }
+            if (record["allItems"] is JToken binding)
+            {
+                if (kind != GraphKind.Source || binding.Type != JTokenType.Boolean) throw InvalidLayout();
+                node.AllItems = (bool)binding;
+            }
+            if (record["text"] is JToken literal)
+            {
+                if (kind != GraphKind.Text) throw InvalidLayout();
+                node.Text = Text(literal);
+            }
             if (record["test"] is JToken test)
             {
-                if (kind != GraphKind.Predicate || test is not JArray { Count: 3 } args) throw InvalidLayout();
+                if (kind is not (GraphKind.Predicate or GraphKind.Source or GraphKind.Condition or GraphKind.Branch) ||
+                    node.AllItems || test is not JArray { Count: 3 } args) throw InvalidLayout();
                 node.Predicate = new ScriptPredicate(Text(args[0]), Text(args[1]), Text(args[2]));
             }
             if (node.Body != null) Decode(record["body"] as JObject ?? throw InvalidLayout(), node.Body);

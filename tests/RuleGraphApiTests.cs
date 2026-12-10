@@ -95,6 +95,92 @@ public sealed class RuleGraphApiTests
     }
 
     [TestMethod]
+    public void SourceConditionBranchTextAndRegexCompose()
+    {
+        // An unbound source is a draft; binding the current item accepts every item.
+        var all = new RuleGraphV1();
+        int any = all.AddSource();
+        all.BindCurrentItem(any);
+        int everything = all.Add(Block.Include);
+        all.Connect(any, 0, everything, 0);
+        Assert.IsTrue(all.BuildCondition().Evaluate(_ => false));
+
+        // A condition module passes only items that satisfy both its data input and its predicate.
+        var filtered = new RuleGraphV1();
+        int metal = filtered.AddSource();
+        filtered.BindPredicate(metal, "tag", "metal");
+        int tools = filtered.Add(Block.Condition);
+        filtered.BindPredicate(tools, "role", "tool");
+        int include = filtered.Add(Block.Include);
+        filtered.Connect(metal, 0, tools, 0);
+        filtered.Connect(tools, 0, include, 0);
+        var condition = filtered.BuildCondition();
+        Assert.IsFalse(condition.Evaluate(_ => false));
+        Assert.IsFalse(condition.Evaluate(key => key == "tag:metal"));
+        Assert.IsTrue(condition.Evaluate(key => key == "tag:metal" || key == "role:tool"));
+
+        // Both branch outputs keep the incoming selection and split on the bound predicate.
+        var split = new RuleGraphV1();
+        int stock = split.AddSource();
+        split.BindPredicate(stock, "tag", "stock");
+        int branch = split.Add(Block.Branch);
+        split.BindPredicate(branch, "tag", "metal");
+        int yes = split.Add(Block.Include);
+        int no = split.Add(Block.Exclude);
+        split.Connect(stock, 0, branch, 0);
+        split.Connect(branch, 0, yes, 0);
+        split.Connect(branch, 1, no, 0);
+        var routed = split.BuildCondition();
+        bool Routed(bool inStock, bool isMetal) =>
+            routed.Evaluate(key => key == "tag:stock" ? inStock : isMetal);
+        Assert.IsTrue(Routed(true, true));
+        Assert.IsFalse(Routed(true, false));
+        Assert.IsFalse(Routed(false, true));
+        Assert.IsFalse(Routed(false, false));
+
+        // Text becomes static IDs; regex matches the raw text lines before that conversion.
+        var text = new RuleGraphV1();
+        int ids = text.AddText("  ore \nmetal");
+        int regex = text.AddRegex();
+        int pattern = text.AddText("^  ore $");
+        int textInclude = text.Add(Block.Include);
+        text.Connect(ids, 0, regex, 0);
+        text.Connect(pattern, 0, regex, 1);
+        text.Connect(regex, 0, textInclude, 0);
+        var oreTag = new CustomTag("Ore", Array.Empty<string>(), text.BuildCondition());
+        var textProfile = new SortProfile(Array.Empty<SortRule>(), new[] { oreTag });
+        var ore = new ItemInfo("ore", null, null, true, null, null);
+        var metalItem = new ItemInfo("metal", null, null, true, null, null);
+        Assert.IsTrue(textProfile.HasCustomTag(ore, "Ore"));
+        Assert.IsFalse(textProfile.HasCustomTag(metalItem, "Ore"));
+
+        // Scope input 2 is optional; when wired it further restricts the match.
+        var scope = new RuleGraphV1();
+        int scopedIds = scope.AddText("ore\nmetal");
+        int scopedRegex = scope.AddRegex();
+        int scopedPattern = scope.AddText("^ore$");
+        int scopeSource = scope.AddSource();
+        scope.BindPredicate(scopeSource, "tag", "selected");
+        int scopedInclude = scope.Add(Block.Include);
+        scope.Connect(scopedIds, 0, scopedRegex, 0);
+        scope.Connect(scopedPattern, 0, scopedRegex, 1);
+        scope.Connect(scopeSource, 0, scopedRegex, 2);
+        scope.Connect(scopedRegex, 0, scopedInclude, 0);
+        var scopedTag = new CustomTag("Selected ore", Array.Empty<string>(), scope.BuildCondition());
+        var scopedProfile = new SortProfile(Array.Empty<SortRule>(), new[] { scopedTag });
+        var selectedOre = new ItemInfo("ore", null, null, true, null, null, tags: new[] { "selected" });
+        Assert.IsTrue(scopedProfile.HasCustomTag(selectedOre, "Selected ore"));
+        Assert.IsFalse(scopedProfile.HasCustomTag(metalItem, "Selected ore"));
+        Assert.IsFalse(scopedProfile.HasCustomTag(new ItemInfo("ore", null, null, true, null, null), "Selected ore"));
+
+        // Invalid bindings and out-of-graph node IDs are rejected before compiling.
+        Assert.ThrowsExactly<ArgumentException>(() => scope.BindCurrentItem(scopedInclude));
+        Assert.ThrowsExactly<ArgumentException>(() => scope.BindPredicate(scopedInclude, "tag", "x"));
+        Assert.ThrowsExactly<ArgumentException>(() => scope.BindPredicate(9999, "tag", "x"));
+        Assert.ThrowsExactly<ArgumentException>(() => scope.BindPredicate(scopeSource, "tag"));
+    }
+
+    [TestMethod]
     public void RejectsInvalidGraphArgumentsThroughPublicCalls()
     {
         var graph = new RuleGraphV1();
@@ -109,6 +195,11 @@ public sealed class RuleGraphApiTests
         int input = graph.Add(Block.Input);
         int branch = graph.Add(Block.If);
         Assert.ThrowsExactly<ArgumentException>(() => graph.Connect(input, 0, branch, 1));
+        // A blank canvas is a valid matches-nothing rule, but a wired terminal whose condition
+        // input is still empty is an authoring error.
+        Assert.IsFalse(new DynamicTagCondition(graph.BuildScript()).Evaluate(_ => true));
+        int include = graph.Add(Block.Include);
+        graph.Connect(branch, 0, include, 0);
         Assert.ThrowsExactly<ArgumentException>(() => graph.BuildScript());
     }
 
@@ -150,11 +241,17 @@ public sealed class RuleGraphApiTests
             "Int32 AddModule(String name, out RuleGraphV1 body, Single x=0, Single y=0)",
             "Int32 AddInlet(String name, RuleGraphV1.Signal signal, Single x=0, Single y=0)",
             "Int32 AddOutlet(String name, RuleGraphV1.Signal signal, Single x=0, Single y=0)",
+            "Int32 AddSource(Single x=0, Single y=0)",
+            "Int32 AddText(String text, Single x=0, Single y=0)",
+            "Int32 AddRegex(Single x=0, Single y=0)",
+            "Void BindCurrentItem(Int32 node)",
+            "Void BindPredicate(Int32 node, String function, String first=\"\", String second=\"\")",
             "Void Connect(Int32 from, Int32 output, Int32 to, Int32 input)",
             "String BuildScript()", "DynamicTagCondition BuildCondition()",
             "SortRule BuildRule(String groupName, String displayName=null, Boolean descending=False)");
-        RequireEnum(graph, "Block", "Input=1", "Include=2", "Exclude=3", "If=4", "True=5", "False=6", "And=7", "Or=8", "Not=9");
-        RequireEnum(graph, "Signal", "Data=1", "Condition=2");
+        RequireEnum(graph, "Block", "Input=1", "Include=2", "Exclude=3", "If=4", "True=5", "False=6", "And=7", "Or=8", "Not=9",
+            "Source=10", "Condition=11", "Branch=12", "Text=13", "Regex=14");
+        RequireEnum(graph, "Signal", "Data=1", "Condition=2", "Text=3");
     }
 
     private static void RequireEnum(Type owner, string name, params string[] baseline)

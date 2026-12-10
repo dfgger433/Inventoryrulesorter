@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Acornima;
+using Newtonsoft.Json;
 
 namespace InventoryRuleSorter;
 
@@ -29,7 +30,14 @@ internal static class BlockGraphCompiler
             else excludes = Term.Union(excludes, value);
         }
         if (includes == null && excludes == null)
+        {
+            // A canvas without terminals is an unfinished, matches-nothing rule rather than an
+            // error: new rules start blank and must be wired by hand. A terminal the author did
+            // place but left unconnected is still reported below.
+            if (graph.Nodes.All(node => node.Kind is not (GraphKind.Include or GraphKind.Exclude)))
+                return new Emitter().Build(new Term("false"));
             throw new ArgumentException("Connect item data to at least one Include or Exclude terminal.");
+        }
         var result = includes ?? new Term("false");
         if (includes != null && excludes != null) result = Term.And(includes, Term.Not(excludes));
         return new Emitter().Build(result);
@@ -42,6 +50,7 @@ internal static class BlockGraphCompiler
         private readonly Dictionary<int, GraphNode> nodes;
         private readonly Dictionary<(int, int), GraphEdge> incoming;
         private readonly Dictionary<(int, int), Term> values = new();
+        private readonly Dictionary<int, Term> predicates = new();
         private readonly Dictionary<int, Scope> modules = new();
         private readonly Func<int, Term>? inlet;
 
@@ -55,6 +64,14 @@ internal static class BlockGraphCompiler
         internal bool HasInput(int id, int port) => incoming.ContainsKey((id, port));
 
         internal Term Input(GraphNode node, int port)
+        {
+            var value = ConnectedValue(node, port);
+            if (value is TextLiteral text && node.Inputs.First(p => p.Id == port).Signal == GraphSignal.Data)
+                return text.AsItems();
+            return value;
+        }
+
+        private Term ConnectedValue(GraphNode node, int port)
         {
             if (!incoming.TryGetValue((node.Id, port), out var edge))
             {
@@ -71,6 +88,11 @@ internal static class BlockGraphCompiler
             {
                 GraphKind.Input or GraphKind.True => new Term("true"),
                 GraphKind.False => new Term("false"),
+                GraphKind.Source => node.AllItems ? new Term("true") : BoundPredicate(node),
+                GraphKind.Condition => Term.And(Input(node, 0), BoundPredicate(node)),
+                GraphKind.Branch => Term.And(Input(node, 0), port == 0 ? BoundPredicate(node) : Term.Not(BoundPredicate(node))),
+                GraphKind.Text => new TextLiteral(node.Text ?? throw new ArgumentException($"Bind text on Text #{node.Id}.")),
+                GraphKind.Regex => RegexOutput(node),
                 GraphKind.Predicate => new Term(node.Predicate?.ToScript() ??
                     throw new ArgumentException($"Select a predicate for block #{node.Id}.")),
                 GraphKind.And => new Term("&&", Input(node, 0), Input(node, 1)),
@@ -85,6 +107,35 @@ internal static class BlockGraphCompiler
             return value;
         }
 
+        private Term BoundPredicate(GraphNode node)
+        {
+            if (predicates.TryGetValue(node.Id, out var predicate)) return predicate;
+            if (node.Predicate == null)
+            {
+                if (node.Kind == GraphKind.Source) throw new ArgumentException($"Select the current item or a source predicate on Source #{node.Id}.");
+                throw new ArgumentException($"Select a predicate on {node.Kind} #{node.Id}.");
+            }
+            predicate = new Term(node.Predicate.ToScript());
+            predicates.Add(node.Id, predicate);
+            return predicate;
+        }
+
+        private Term RegexOutput(GraphNode node)
+        {
+            // A text wire here supplies the actual lines to match, before any conversion to item IDs.
+            var content = ConnectedValue(node, 0);
+            string pattern = ((TextLiteral)Input(node, 1)).Value;
+            Term matches;
+            if (content is TextLiteral text)
+                matches = new TextLiteral(RegexItemFilter.FilterLines(pattern, text.Value)).AsItems();
+            else
+            {
+                RegexItemFilter.Validate(pattern);
+                matches = Term.And(content, new Term($"regex({JsonConvert.ToString(pattern)})"));
+            }
+            return HasInput(node.Id, 2) ? Term.And(matches, Input(node, 2)) : matches;
+        }
+
         private Term ModuleOutput(GraphNode node, int port)
         {
             if (!modules.TryGetValue(node.Id, out var child))
@@ -96,9 +147,18 @@ internal static class BlockGraphCompiler
         }
     }
 
+    // Text stays literal across text boundaries. Its first connection to a data input produces membership.
+    private sealed class TextLiteral : Term
+    {
+        private Term? items;
+        internal TextLiteral(string value) : base(JsonConvert.ToString(value)) => Value = value;
+        internal string Value { get; }
+        internal Term AsItems() => items ??= new Term($"textIds({Symbol})");
+    }
+
     // Keep shared expressions as references until their consumers have been counted. In
     // particular a chain of forks and joins never constructs an exponentially large string.
-    private sealed class Term
+    private class Term
     {
         internal readonly string Symbol;
         internal readonly Term? Left, Right, Alternate;
@@ -224,6 +284,7 @@ internal static class BlockGraphCompiler
 
         internal BlockGraph Import(ScriptBlock root)
         {
+            if (TryImportSimple(root)) return graph;
             var condition = Condition(root);
             var input = graph.Add(GraphKind.Input, condition.X, 16);
             var branch = graph.Add(GraphKind.If, condition.X + ColumnWidth, (condition.Y + input.Y) / 2);
@@ -234,6 +295,37 @@ internal static class BlockGraphCompiler
             graph.Connect(branch.Id, 0, include.Id, 0);
             graph.Connect(branch.Id, 1, exclude.Id, 0);
             return graph;
+        }
+
+        private bool TryImportSimple(ScriptBlock block)
+        {
+            bool negate = false;
+            while (block.Kind == ScriptBlockKind.Not)
+            {
+                negate = !negate;
+                block = block.ChildAt(0);
+            }
+            if (block.Kind is not (ScriptBlockKind.Predicate or ScriptBlockKind.True or ScriptBlockKind.False)) return false;
+
+            var source = graph.Add(GraphKind.Source, 16, RowHeight);
+            source.AllItems = true;
+            if (block.Kind == ScriptBlockKind.Predicate)
+            {
+                var branch = graph.Add(GraphKind.Branch, source.X + ColumnWidth, source.Y);
+                branch.Predicate = block.Predicate;
+                graph.Connect(source.Id, 0, branch.Id, 0);
+                var yes = graph.Add(negate ? GraphKind.Exclude : GraphKind.Include, branch.X + ColumnWidth, branch.Y - RowHeight / 2);
+                var no = graph.Add(negate ? GraphKind.Include : GraphKind.Exclude, yes.X, yes.Y + RowHeight);
+                graph.Connect(branch.Id, 0, yes.Id, 0);
+                graph.Connect(branch.Id, 1, no.Id, 0);
+            }
+            else
+            {
+                bool include = (block.Kind == ScriptBlockKind.True) != negate;
+                var terminal = graph.Add(include ? GraphKind.Include : GraphKind.Exclude, source.X + ColumnWidth, source.Y);
+                graph.Connect(source.Id, 0, terminal.Id, 0);
+            }
+            return true;
         }
 
         private GraphNode Condition(ScriptBlock block)

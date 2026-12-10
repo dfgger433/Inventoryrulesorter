@@ -5,8 +5,8 @@ using System.Collections.Generic;
 
 namespace InventoryRuleSorter;
 
-internal enum GraphKind { Input, Include, Exclude, If, Predicate, True, False, And, Or, Not, Module, Inlet, Outlet }
-internal enum GraphSignal { Data, Condition }
+internal enum GraphKind { Input, Include, Exclude, If, Predicate, True, False, And, Or, Not, Module, Inlet, Outlet, Source, Condition, Branch, Text, Regex }
+internal enum GraphSignal { Data, Condition, Text }
 
 internal readonly struct GraphPort
 {
@@ -30,6 +30,9 @@ internal sealed class GraphNode
     private static readonly IReadOnlyList<GraphPort> Empty = Array.Empty<GraphPort>();
     private static readonly IReadOnlyList<GraphPort> Data = Array.AsReadOnly(new[] { new GraphPort(0, "Data", GraphSignal.Data) });
     private static readonly IReadOnlyList<GraphPort> Condition = Array.AsReadOnly(new[] { new GraphPort(0, "Condition", GraphSignal.Condition) });
+    private static readonly IReadOnlyList<GraphPort> TextPort = Array.AsReadOnly(new[] { new GraphPort(0, "Text", GraphSignal.Text) });
+    private static readonly IReadOnlyList<GraphPort> RegexInputs = Array.AsReadOnly(new[]
+        { new GraphPort(0, "Content", GraphSignal.Data), new GraphPort(1, "Pattern", GraphSignal.Text), new GraphPort(2, "Scope", GraphSignal.Data) });
     private static readonly IReadOnlyList<GraphPort> Operands = Array.AsReadOnly(new[]
         { new GraphPort(0, "A", GraphSignal.Condition), new GraphPort(1, "B", GraphSignal.Condition) });
     private static readonly IReadOnlyList<GraphPort> IfInputs = Array.AsReadOnly(new[]
@@ -59,6 +62,8 @@ internal sealed class GraphNode
     internal float Y { get => y; set => y = Coordinate(value); }
     internal string Name { get => name; set => name = value ?? throw new ArgumentNullException(nameof(value)); }
     internal ScriptPredicate? Predicate { get; set; }
+    internal bool AllItems { get; set; }
+    internal string? Text { get; set; }
     internal BlockGraph? Body { get; }
 
     internal GraphSignal Signal
@@ -66,7 +71,7 @@ internal sealed class GraphNode
         get => signal;
         set
         {
-            if (value != GraphSignal.Data && value != GraphSignal.Condition) throw new ArgumentException("Unknown graph signal.");
+            if (value is not (GraphSignal.Data or GraphSignal.Condition or GraphSignal.Text)) throw new ArgumentException("Unknown graph signal.");
             if (signal == value) return;
             signal = value;
             if (IsBoundary && Graph.Find(Id) == this) Graph.DisconnectNode(this);
@@ -75,23 +80,32 @@ internal sealed class GraphNode
 
     internal bool IsBoundary => Kind is GraphKind.Inlet or GraphKind.Outlet;
 
+    private IReadOnlyList<GraphPort> BoundaryPort => Signal switch
+    {
+        GraphSignal.Text => TextPort,
+        GraphSignal.Condition => Condition,
+        _ => Data,
+    };
+
     internal IReadOnlyList<GraphPort> Inputs => Kind switch
     {
-        GraphKind.Include or GraphKind.Exclude => Data,
+        GraphKind.Include or GraphKind.Exclude or GraphKind.Branch or GraphKind.Condition => Data,
+        GraphKind.Regex => RegexInputs,
         GraphKind.If => IfInputs,
         GraphKind.And or GraphKind.Or => Operands,
         GraphKind.Not => Condition,
-        GraphKind.Outlet => Signal == GraphSignal.Data ? Data : Condition,
+        GraphKind.Outlet => BoundaryPort,
         GraphKind.Module => Body!.Project(GraphKind.Inlet),
         _ => Empty,
     };
 
     internal IReadOnlyList<GraphPort> Outputs => Kind switch
     {
-        GraphKind.Input => Data,
-        GraphKind.If => Branches,
+        GraphKind.Input or GraphKind.Source or GraphKind.Condition or GraphKind.Regex => Data,
+        GraphKind.If or GraphKind.Branch => Branches,
+        GraphKind.Text => TextPort,
         GraphKind.Predicate or GraphKind.True or GraphKind.False or GraphKind.And or GraphKind.Or or GraphKind.Not => Condition,
-        GraphKind.Inlet => Signal == GraphSignal.Data ? Data : Condition,
+        GraphKind.Inlet => BoundaryPort,
         GraphKind.Module => Body!.Project(GraphKind.Outlet),
         _ => Empty,
     };
@@ -158,10 +172,10 @@ internal sealed class BlockGraph
 
     private void CheckKind(GraphKind kind)
     {
-        if (kind < GraphKind.Input || kind > GraphKind.Outlet) throw new ArgumentException("Unknown node kind.");
+        if (kind < GraphKind.Input || kind > GraphKind.Regex) throw new ArgumentException("Unknown node kind.");
         if (!IsModule && kind is GraphKind.Inlet or GraphKind.Outlet) throw new ArgumentException("Inlets and outlets belong inside a module.");
-        if (IsModule && kind is GraphKind.Input or GraphKind.Include or GraphKind.Exclude)
-            throw new ArgumentException("Input, Include and Exclude belong in the top-level graph.");
+        if (IsModule && kind is GraphKind.Input or GraphKind.Source or GraphKind.Include or GraphKind.Exclude)
+            throw new ArgumentException($"{kind} belongs in the top-level graph.");
     }
 
     internal void Remove(int id)
@@ -217,7 +231,8 @@ internal sealed class BlockGraph
         if (!output.HasValue) return $"{source.Name} has no output with ID {edge.Output}.";
         var input = FindPort(target.Inputs, edge.Input);
         if (!input.HasValue) return $"{target.Name} has no input with ID {edge.Input}.";
-        return output.Value.Signal == input.Value.Signal ? null : "Both ports must carry the same signal type.";
+        if (output.Value.Signal == input.Value.Signal || (output.Value.Signal == GraphSignal.Text && input.Value.Signal == GraphSignal.Data)) return null;
+        return $"Cannot connect a {output.Value.Signal} output to a {input.Value.Signal} input.";
     }
 
     private static GraphPort? FindPort(IReadOnlyList<GraphPort> ports, int id)

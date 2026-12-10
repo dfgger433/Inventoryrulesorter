@@ -13,10 +13,13 @@ namespace InventoryRuleSorter;
 /// <remarks>The supported strict JavaScript subset consists of blocks, if/else, boolean returns,
 /// initialized let/const locals, boolean literals, !, &amp;&amp;, ||, ===, !== and conditional expressions.
 /// Only named built-ins may be called, using fixed string literals. Locals cannot shadow names,
-/// be reassigned, or be used before initialization. All control-flow paths must return.</remarks>
+/// be reassigned, or be used before initialization. All control-flow paths must return.
+/// <c>textIds(text)</c> tests membership in a list of IDs, one per line. <c>regex(pattern)</c> tests
+/// any supported item field; <c>regex(pattern, field)</c> tests only the named field.</remarks>
 public sealed class DynamicTagCondition
 {
     private readonly Func<Func<string, bool>, bool> predicate;
+    internal readonly IReadOnlyDictionary<string, RegexItemFilter> RegexFilters;
 
     /// <summary>Parses, validates and compiles the supplied JavaScript function body.</summary>
     /// <param name="script">The function body, without an enclosing function declaration.</param>
@@ -30,6 +33,7 @@ public sealed class DynamicTagCondition
         var compiler = new Compiler();
         predicate = compiler.Compile(executable);
         References = compiler.Tokens.AsReadOnly();
+        RegexFilters = compiler.RegexFilters;
     }
 
     /// <summary>Gets the original source, including whitespace and comments.</summary>
@@ -46,9 +50,10 @@ public sealed class DynamicTagCondition
     private sealed class Compiler
     {
         private static readonly HashSet<string> Builtins = new HashSet<string>(StringComparer.Ordinal)
-            { "quality", "hasQuality", "role", "tag", "group", "rule", "ruleGroup", "matches" };
+            { "quality", "hasQuality", "role", "tag", "group", "rule", "ruleGroup", "matches", "textIds", "regex" };
         private static readonly HashSet<string> Fields = new HashSet<string>(Enum.GetNames(typeof(RuleMatchField)), StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal readonly Dictionary<string, RegexItemFilter> RegexFilters = new(StringComparer.Ordinal);
         internal readonly List<string> Tokens = new List<string>();
         private readonly ParameterExpression lookup = Expr.Parameter(typeof(Func<string, bool>), "lookup");
         private readonly LabelTarget result = Expr.Label(typeof(bool), "result");
@@ -164,11 +169,41 @@ public sealed class DynamicTagCondition
                 case ConditionalExpression conditional:
                     return Expr.Condition(Value(conditional.Test, depth + 1), Value(conditional.Consequent, depth + 1), Value(conditional.Alternate, depth + 1));
                 case CallExpression call when !call.Optional && call.Callee is Identifier builtin && Builtins.Contains(builtin.Name):
+                    if (builtin.Name == "regex") return RegexCall(call);
                     string token = TokenFor(call, builtin.Name);
-                    if (seen.Add(token)) Tokens.Add(token);
+                    if (seen.TryGetValue(token, out string? canonical)) token = canonical;
+                    else { seen.Add(token); Tokens.Add(token); }
                     return Expr.Invoke(lookup, Expr.Constant(token));
                 default: throw Failure(node.Location.Start, $"Expected a boolean expression, local, or built-in predicate; found {node.TypeText}.");
             }
+        }
+
+        private static string Literal(CallExpression call, int index, string function) =>
+            call.Arguments[index] is StringLiteral literal ? literal.Value :
+                throw Failure(call.Arguments[index].Location.Start, $"{function} requires fixed string literals.");
+
+        private Expr RegexCall(CallExpression call)
+        {
+            if (call.Arguments.Count is not (1 or 2))
+                throw Failure(call.Location.Start, "regex expects a pattern and an optional field name.");
+            string pattern = Literal(call, 0, "regex");
+            RuleMatchField? field = null;
+            if (call.Arguments.Count == 2)
+            {
+                string scope = Literal(call, 1, "regex");
+                try { field = RegexItemFilter.ParseScope(scope); }
+                catch (ArgumentException ex) { throw Failure(call.Arguments[1].Location.Start, ex.Message); }
+            }
+            // The field is a closed vocabulary. Everything after its delimiter is the entire,
+            // unmodified pattern, compared ordinally: e.g. \d and \D must never share a binding.
+            string token = "regex:" + (field?.ToString() ?? "*") + ":" + pattern;
+            if (!RegexFilters.ContainsKey(token))
+            {
+                try { RegexFilters.Add(token, new RegexItemFilter(pattern, field)); }
+                catch (ArgumentException ex) { throw Failure(call.Arguments[0].Location.Start, ex.Message); }
+                Tokens.Add(token);
+            }
+            return Expr.Invoke(lookup, Expr.Constant(token));
         }
 
         private static string TokenFor(CallExpression call, string function)
@@ -176,6 +211,7 @@ public sealed class DynamicTagCondition
             int count = function switch { "hasQuality" => 0, "ruleGroup" or "matches" => 2, _ => 1 };
             if (call.Arguments.Count != count) throw Failure(call.Location.Start, $"{function} expects {count} string argument(s).");
             if (count == 0) return "has:quality";
+            if (function == "textIds") return "textIds:" + Literal(call, 0, function);
             string Arg(int index)
             {
                 if (call.Arguments[index] is not StringLiteral literal || string.IsNullOrWhiteSpace(literal.Value))

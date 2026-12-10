@@ -9,16 +9,17 @@ namespace InventoryRuleSorter;
 internal sealed partial class RuleEditor
 {
     private static readonly Rect GraphViewport = new(16, 108, 796, 298);
-    private const float GraphCardWidth = 152, GraphHeaderHeight = 24, GraphPortPitch = 21;
-    private static readonly GraphKind[] RootPalette = { GraphKind.Input, GraphKind.Predicate, GraphKind.True, GraphKind.False, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.If, GraphKind.Include, GraphKind.Exclude, GraphKind.Module };
-    private static readonly GraphKind[] ModulePalette = { GraphKind.Inlet, GraphKind.Outlet, GraphKind.Predicate, GraphKind.True, GraphKind.False, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.If, GraphKind.Module };
+    private const float GraphCardWidth = 152, GraphExpandedWidth = 224, GraphHeaderHeight = 24, GraphPortPitch = 21;
+    private static readonly GraphKind[] RootPalette = { GraphKind.Source, GraphKind.Condition, GraphKind.Branch, GraphKind.Text, GraphKind.Regex, GraphKind.Include, GraphKind.Exclude, GraphKind.Module };
+    private static readonly GraphKind[] ModulePalette = { GraphKind.Inlet, GraphKind.Outlet, GraphKind.Condition, GraphKind.Branch, GraphKind.Text, GraphKind.Regex, GraphKind.Module };
     private enum GraphGesture { None, Move, Pan, Wire, Palette }
 
     private BlockGraph blockGraph = null!;
-    private readonly List<(GraphNode Module, Vector2 ParentPan)> graphTrail = new();
+    private readonly List<(GraphNode Module, Vector2 ParentPan, HashSet<int> ParentExpanded)> graphTrail = new();
+    private HashSet<int> graphExpanded = new();
     private BlockGraph CanvasGraph => graphTrail.Count == 0 ? blockGraph : graphTrail[graphTrail.Count - 1].Module.Body!;
     private readonly List<(string Snapshot, bool WasChanged)> graphUndo = new();
-    private GraphNode? graphSelection, graphRenaming;
+    private GraphNode? graphSelection, graphTyping;
     private bool graphMoveRecorded;
     private int? graphPort;
     private bool graphOutput;
@@ -46,6 +47,7 @@ internal sealed partial class RuleEditor
     {
         ReleaseGraphGesture();
         graphTrail.Clear();
+        graphExpanded.Clear();
         graphUndo.Clear();
         graphPan = Vector2.zero;
         SelectGraphNode(null);
@@ -58,6 +60,7 @@ internal sealed partial class RuleEditor
         var previous = graphTrail[graphTrail.Count - 1];
         graphTrail.RemoveAt(graphTrail.Count - 1);
         graphPan = previous.ParentPan;
+        graphExpanded = previous.ParentExpanded;
         SelectGraphNode(previous.Module);
         builderError = null;
         return true;
@@ -66,7 +69,8 @@ internal sealed partial class RuleEditor
     private void OpenGraphModule(GraphNode module)
     {
         ReleaseGraphGesture();
-        graphTrail.Add((module, graphPan));
+        graphTrail.Add((module, graphPan, graphExpanded));
+        graphExpanded = new HashSet<int>();
         SelectGraphNode(null);
         RevealGraph();
         builderError = null;
@@ -82,14 +86,14 @@ internal sealed partial class RuleEditor
     }
 
     private void FocusGraphNode(GraphNode node) => graphPan = new Vector2(24 - node.X, 24 - node.Y);
-    private void SelectGraphNode(GraphNode? node) { graphSelection = node; graphPort = null; graphRenaming = null; }
+    private void SelectGraphNode(GraphNode? node) { graphSelection = node; graphPort = null; graphTyping = null; }
     private void MarkGraphChanged() { BlockGraphChanged = true; builderError = null; }
 
     private void RecordGraphUndo(string snapshot)
     {
         if (graphUndo.Count == 32) graphUndo.RemoveAt(0);
         graphUndo.Add((snapshot, BlockGraphChanged));
-        graphRenaming = null;
+        graphTyping = null;
     }
 
     private void EditGraph(Action edit)
@@ -116,9 +120,10 @@ internal sealed partial class RuleEditor
             {
                 graphTrail.RemoveRange(i, graphTrail.Count - i);
                 graphPan = frame.ParentPan;
+                graphExpanded = frame.ParentExpanded;
                 break;
             }
-            graphTrail[i] = (module, frame.ParentPan);
+            graphTrail[i] = (module, frame.ParentPan, frame.ParentExpanded);
             scope = module.Body;
         }
         SelectGraphNode(null);
@@ -155,7 +160,7 @@ internal sealed partial class RuleEditor
             GUI.SetNextControlName("irs-graph-add-" + kind);
             if (theme.Click(GraphPaletteRect(i, palette.Length), GraphKindLabel(kind), selected: graphGesture == GraphGesture.Palette && graphPaletteKind == kind,
                     tooltip: T("Click to add, or drag onto the canvas.", "点击添加，或拖到画布上。")))
-                AddGraphNode(kind, FreeGraphPosition());
+                AddGraphNode(kind);
         }
         GUI.BeginGroup(GraphViewport);
         try { DrawGraphContents(cursor - GraphViewport.position); }
@@ -182,15 +187,32 @@ internal sealed partial class RuleEditor
         return new Rect(20 + index * pitch, 79, pitch - 4, 25);
     }
 
-    private static Rect GraphCard(GraphNode node)
+    private static bool HasGraphBinding(GraphKind kind) => kind is GraphKind.Source or GraphKind.Condition or GraphKind.Branch or GraphKind.Predicate;
+
+    private static float GraphMenuHeight(GraphNode node) => node.Kind switch
     {
-        int rows = Math.Max(node.Inputs.Count, node.Outputs.Count);
-        float detail = node.Kind == GraphKind.Predicate || (node.Kind == GraphKind.Module && rows == 0) ? GraphPortPitch : 0;
-        return new Rect(node.X, node.Y, GraphCardWidth, GraphHeaderHeight + rows * GraphPortPitch + detail + 5);
+        GraphKind.Source => 81,
+        GraphKind.Text => 114,
+        GraphKind.Condition or GraphKind.Branch or GraphKind.Predicate or GraphKind.Module => 53,
+        GraphKind.Regex => 60,
+        _ => 23
+    };
+
+    private static float GraphPortsHeight(GraphNode node) => GraphHeaderHeight + Math.Max(node.Inputs.Count, node.Outputs.Count) * GraphPortPitch;
+
+    private float GraphWidth(GraphNode node) => graphExpanded.Contains(node.Id) ? GraphExpandedWidth : GraphCardWidth;
+
+    private Rect GraphCard(GraphNode node)
+    {
+        bool expanded = graphExpanded.Contains(node.Id);
+        float details = expanded ? GraphMenuHeight(node) : HasGraphBinding(node.Kind) || node.Kind == GraphKind.Text ? 20 : 0;
+        return new Rect(node.X, node.Y, GraphWidth(node), GraphPortsHeight(node) + details + 5);
     }
 
-    private static Vector2 GraphSocket(GraphNode node, bool output, int index) =>
-        new(node.X + (output ? GraphCardWidth - 7 : 7), node.Y + GraphHeaderHeight + 12 + index * GraphPortPitch);
+    private static Rect GraphFoldRect(Rect card) => new(card.xMax - 25, card.y + 2, 23, GraphHeaderHeight - 3);
+
+    private Vector2 GraphSocket(GraphNode node, bool output, int index) =>
+        new(node.X + (output ? GraphWidth(node) - 7 : 7), node.Y + GraphHeaderHeight + 12 + index * GraphPortPitch);
 
     private static int GraphPortIndex(GraphNode node, bool output, int id)
     {
@@ -208,7 +230,7 @@ internal sealed partial class RuleEditor
         output = false;
         index = -1;
         if (hit == null) return null;
-        output = world.x >= hit.X + GraphCardWidth / 2;
+        output = world.x >= GraphCard(hit).center.x;
         int row = Mathf.FloorToInt((world.y - hit.Y - GraphHeaderHeight - 1) / GraphPortPitch);
         var ports = output ? hit.Outputs : hit.Inputs;
         if (row >= 0 && row < ports.Count && Mathf.Abs(world.x - GraphSocket(hit, output, row).x) <= 12) index = row;
@@ -229,14 +251,15 @@ internal sealed partial class RuleEditor
         }
         if (graphGesture != GraphGesture.None || GUIUtility.hotControl != 0) return;
         bool editingName = GUI.GetNameOfFocusedControl() == "irs-graph-name";
-        if (!editingName) graphRenaming = null;
-        if (evt.type == EventType.KeyDown && evt.keyCode == KeyCode.Z && (evt.control || evt.command) && !evt.shift && !editingName && graphUndo.Count > 0)
+        bool editingText = graphSelection?.Kind == GraphKind.Text && GUI.GetNameOfFocusedControl() == "irs-graph-text-" + graphSelection.Id;
+        if (!editingName && !editingText) graphTyping = null;
+        if (evt.type == EventType.KeyDown && evt.keyCode == KeyCode.Z && (evt.control || evt.command) && !evt.shift && !editingName && (!editingText || graphTyping != null) && graphUndo.Count > 0)
         {
             UndoGraphEdit();
             evt.Use();
             return;
         }
-        if (evt.type == EventType.KeyDown && evt.keyCode == KeyCode.Delete && graphSelection != null && !editingName)
+        if (evt.type == EventType.KeyDown && evt.keyCode == KeyCode.Delete && graphSelection != null && !editingName && !editingText)
         {
             if (graphPort.HasValue) DisconnectGraphPort();
             else DeleteGraphSelection();
@@ -261,7 +284,6 @@ internal sealed partial class RuleEditor
             }
         }
         if (!GraphViewport.Contains(cursor) || evt.button > 2) return;
-        GUI.FocusControl(null);
         var world = cursor - GraphViewport.position - graphPan;
         var hit = GraphHit(world, out bool output, out int index);
         if (evt.button == 2 || (hit == null && evt.button == 0))
@@ -272,6 +294,15 @@ internal sealed partial class RuleEditor
             return;
         }
         if (hit == null) return;
+        // IMGUI owns clicks in the card menu, including text selection and its mouse capture.
+        if (evt.button == 0 && (GraphFoldRect(GraphCard(hit)).Contains(world) ||
+            (graphExpanded.Contains(hit.Id) && world.y >= hit.Y + GraphPortsHeight(hit))))
+        {
+            if (hit != graphSelection) SelectGraphNode(hit);
+            graphPort = null;
+            return;
+        }
+        GUI.FocusControl(null);
         SelectGraphNode(hit);
         if (index >= 0)
         {
@@ -337,14 +368,14 @@ internal sealed partial class RuleEditor
                 }
                 catch (ArgumentException ex) { builderError = ConnectionError(ex); }
             }
-            else if (delta.sqrMagnitude > 9) builderError = T("Drop the wire on an input socket with the same signal.", "请将连线拖到信号类型相同的输入端口。");
+            else if (delta.sqrMagnitude > 9) builderError = T("Drop the wire on a compatible input socket.", "请将连线拖到兼容的输入端口。");
         }
         else if (released && graphGesture == GraphGesture.Palette)
         {
             var kind = graphPaletteKind;
             ReleaseGraphGesture();
             if (GraphViewport.Contains(cursor)) AddGraphNode(kind, cursor - GraphViewport.position - graphPan - new Vector2(GraphCardWidth / 2, GraphHeaderHeight / 2));
-            else if (GraphPaletteRect(Array.IndexOf(palette, kind), palette.Length).Contains(cursor)) AddGraphNode(kind, FreeGraphPosition());
+            else if (GraphPaletteRect(Array.IndexOf(palette, kind), palette.Length).Contains(cursor)) AddGraphNode(kind);
         }
         if (released) ReleaseGraphGesture();
         evt.Use();
@@ -352,44 +383,41 @@ internal sealed partial class RuleEditor
 
     private string ConnectionError(ArgumentException error) => error.Message switch
     {
-        "Both ports must carry the same signal type." => T(error.Message, "两个端口的信号类型必须一致。请将数据连到数据、条件连到条件。"),
+        string text when text.StartsWith("Cannot connect a ", StringComparison.Ordinal) => T(error.Message, "端口类型不兼容。文本可接文本或数据，其他输出只能接同类输入。"),
         "This connection would create a cycle." => T(error.Message, "这条连线会形成循环。请将输出连到下游积木。"),
         _ => T(error.Message, "无法连接。" + error.Message)
     };
 
-    private Vector2 FreeGraphPosition()
+    private Vector2 FreeGraphPosition(GraphNode added)
     {
+        var size = GraphCard(added).size + new Vector2(8, 8);
         for (int row = 0; row < 3; row++)
         for (int column = 0; column < 4; column++)
         {
             Vector2 candidate = new Vector2(18 + column * 194, 15 + row * 94) - graphPan;
-            var area = new Rect(candidate, new Vector2(GraphCardWidth + 10, 77));
-            if (!CanvasGraph.Nodes.Exists(node => area.Overlaps(GraphCard(node)))) return candidate;
+            var area = new Rect(candidate, size);
+            if (!CanvasGraph.Nodes.Exists(node => node != added && area.Overlaps(GraphCard(node)))) return candidate;
         }
         return new Vector2(135 + CanvasGraph.Nodes.Count % 9 * 16, 65 + CanvasGraph.Nodes.Count % 6 * 15) - graphPan;
     }
 
-    private void AddGraphNode(GraphKind kind, Vector2 position)
+    private void AddGraphNode(GraphKind kind, Vector2? position = null)
     {
-        var graph = CanvasGraph;
-        if (kind == GraphKind.Predicate) PickScriptPredicate(null, predicate => Add(predicate));
-        else Add(null);
-
-        void Add(ScriptPredicate? predicate)
+        try
         {
-            try
+            EditGraph(() =>
             {
-                EditGraph(() =>
-                {
-                    var node = graph.Add(kind, position.x, position.y);
-                    if (predicate != null) node.Predicate = predicate;
-                    if (kind is GraphKind.Module or GraphKind.Inlet or GraphKind.Outlet)
-                        node.Name = GraphKindLabel(kind) + " " + node.Id;
-                    SelectGraphNode(node);
-                });
-            }
-            catch (ArgumentException ex) { builderError = ex.Message; }
+                var node = CanvasGraph.Add(kind, 0, 0);
+                graphExpanded.Remove(node.Id);
+                var point = position ?? FreeGraphPosition(node);
+                node.X = point.x;
+                node.Y = point.y;
+                if (kind is GraphKind.Module or GraphKind.Inlet or GraphKind.Outlet)
+                    node.Name = GraphKindLabel(kind) + " " + node.Id;
+                SelectGraphNode(node);
+            });
         }
+        catch (ArgumentException ex) { builderError = ex.Message; }
     }
 
     private void DeleteGraphSelection()
@@ -419,35 +447,57 @@ internal sealed partial class RuleEditor
 
     private void DrawGraphContents(Vector2 cursor)
     {
-        if (Event.current.type != EventType.Repaint) return;
-        Color grid = theme.Edge;
-        grid.a = 0.21f;
-        for (float x = graphPan.x % 24; x < GraphViewport.width; x += 24) EditorTheme.Fill(new Rect(x, 0, 1, GraphViewport.height), grid);
-        for (float y = graphPan.y % 24; y < GraphViewport.height; y += 24) EditorTheme.Fill(new Rect(0, y, GraphViewport.width, 1), grid);
-        foreach (var edge in CanvasGraph.Edges)
+        bool repaint = Event.current.type == EventType.Repaint;
+        if (repaint)
         {
-            var from = CanvasGraph.Find(edge.From);
-            var to = CanvasGraph.Find(edge.To);
-            if (from == null || to == null) continue;
-            int start = GraphPortIndex(from, true, edge.Output), end = GraphPortIndex(to, false, edge.Input);
-            if (start < 0 || end < 0) continue;
-            DrawGraphWire(GraphSocket(from, true, start) + graphPan, GraphSocket(to, false, end) + graphPan, GraphSignalColor(from.Outputs[start].Signal));
+            Color grid = theme.Edge;
+            grid.a = 0.21f;
+            for (float x = graphPan.x % 24; x < GraphViewport.width; x += 24) EditorTheme.Fill(new Rect(x, 0, 1, GraphViewport.height), grid);
+            for (float y = graphPan.y % 24; y < GraphViewport.height; y += 24) EditorTheme.Fill(new Rect(0, y, GraphViewport.width, 1), grid);
+            foreach (var edge in CanvasGraph.Edges)
+            {
+                var from = CanvasGraph.Find(edge.From);
+                var to = CanvasGraph.Find(edge.To);
+                if (from == null || to == null) continue;
+                int start = GraphPortIndex(from, true, edge.Output), end = GraphPortIndex(to, false, edge.Input);
+                if (start < 0 || end < 0) continue;
+                DrawGraphWire(GraphSocket(from, true, start) + graphPan, GraphSocket(to, false, end) + graphPan, GraphSignalColor(from.Outputs[start].Signal));
+            }
+            if (CanvasGraph.Nodes.Count == 0)
+                GUI.Label(new Rect(18, 10, GraphViewport.width - 36, 38), graphTrail.Count == 0
+                    ? T("Add an input or text block to start.", "添加输入或文本积木以开始。")
+                    : T("Add inlets and outlets to define this module’s ports.", "添加输入接口和输出接口，定义模块的端口。"), theme.Hint);
         }
-        foreach (var node in CanvasGraph.Nodes) if (node != graphSelection) DrawGraphCard(node);
-        if (graphSelection != null) DrawGraphCard(graphSelection);
+        // Allocate controls in paint order on every pass. Only the front card inside the viewport receives a press.
+        var evt = Event.current;
+        bool pressed = evt.type == EventType.MouseDown;
+        try
+        {
+            if (pressed) evt.type = EventType.Ignore;
+            foreach (var node in CanvasGraph.Nodes) if (node != graphSelection) DrawGraphCard(node);
+            if (pressed && new Rect(Vector2.zero, GraphViewport.size).Contains(cursor)) evt.type = EventType.MouseDown;
+            if (graphSelection != null) DrawGraphCard(graphSelection);
+        }
+        finally { if (pressed && evt.type == EventType.Ignore) evt.type = EventType.MouseDown; }
+        if (!repaint) return;
         if (graphGesture == GraphGesture.Wire && graphSelection != null && graphPort.HasValue)
         {
             int start = GraphPortIndex(graphSelection, true, graphPort.Value);
             if (start < 0) return;
             var target = GraphHit(cursor - graphPan, out bool output, out int index);
             Color color = GraphSignalColor(graphSelection.Outputs[start].Signal);
+            string hint = GraphPortHint(graphSelection, true, start, graphSelection.Outputs[start]);
             if (target != null && index >= 0 && !output)
             {
-                if (!CanvasGraph.CanConnect(graphSelection.Id, graphPort.Value, target.Id, target.Inputs[index].Id)) color = theme.Error.normal.textColor;
+                var input = target.Inputs[index];
+                bool valid = CanvasGraph.CanConnect(graphSelection.Id, graphPort.Value, target.Id, input.Id);
+                if (!valid) color = theme.Error.normal.textColor;
+                hint = valid ? GraphPortHint(target, false, index, input) : T("Cannot connect here", "无法连接到此端口");
                 cursor = GraphSocket(target, false, index) + graphPan;
                 EditorTheme.Fill(new Rect(cursor.x - 6, cursor.y - 6, 12, 12), color);
             }
             DrawGraphWire(GraphSocket(graphSelection, true, start) + graphPan, cursor, color);
+            GUI.Label(new Rect(Vector2.zero, GraphViewport.size), new GUIContent("", hint), GUIStyle.none);
         }
         if (graphGesture == GraphGesture.Palette && new Rect(Vector2.zero, GraphViewport.size).Contains(cursor))
         {
@@ -476,7 +526,12 @@ internal sealed partial class RuleEditor
         void Vertical(float y1, float y2, float x) => EditorTheme.Fill(new Rect(x - 1, Mathf.Min(y1, y2) - 1, 2, Mathf.Abs(y2 - y1) + 2), color);
     }
 
-    private Color GraphSignalColor(GraphSignal signal) => signal == GraphSignal.Condition ? theme.Accent : Color.Lerp(new Color32(37, 139, 142, 255), theme.Body.normal.textColor, 0.44f);
+    private Color GraphSignalColor(GraphSignal signal) => signal switch
+    {
+        GraphSignal.Condition => theme.Accent,
+        GraphSignal.Text => Color.Lerp(new Color32(162, 107, 183, 255), theme.Body.normal.textColor, 0.32f),
+        _ => Color.Lerp(new Color32(37, 139, 142, 255), theme.Body.normal.textColor, 0.44f)
+    };
 
     private void DrawGraphCard(GraphNode node)
     {
@@ -487,24 +542,40 @@ internal sealed partial class RuleEditor
         EditorTheme.Fill(new Rect(card.x + 2, card.y + 2, card.width - 4, card.height - 4), theme.Panel);
         EditorTheme.Fill(new Rect(card.x + 2, card.y + 2, card.width - 4, GraphHeaderHeight - 2), theme.Header);
         string title = GraphTitle(node);
-        GUI.Label(new Rect(card.x + 8, card.y, card.width - 16, GraphHeaderHeight), new GUIContent(title, title), theme.Body);
-        DrawSide(false, node.Inputs);
-        DrawSide(true, node.Outputs);
-        string detail = node.Kind == GraphKind.Predicate && node.Predicate != null ? DescribeScriptPredicate(node.Predicate) :
-            node.Kind == GraphKind.Module && node.Inputs.Count + node.Outputs.Count == 0 ? T("Edit body to add ports", "编辑内部以添加端口") : "";
-        if (detail.Length > 0) GUI.Label(new Rect(card.x + 8, card.yMax - 25, card.width - 16, 21), new GUIContent(detail, detail), graphLeftLabel!);
-
-        void DrawSide(bool output, IReadOnlyList<GraphPort> ports)
+        GUI.Label(new Rect(card.x + 8, card.y, card.width - 34, GraphHeaderHeight), new GUIContent(title, title), theme.Body);
+        bool expanded = graphExpanded.Contains(node.Id);
+        if (GraphCardButton(node, "fold", GraphFoldRect(card), expanded ? "▾" : "▸", tooltip: expanded ? T("Collapse card", "折叠卡片") : T("Expand card", "展开卡片")))
         {
-            var other = output ? node.Inputs : node.Outputs;
+            if (expanded) graphExpanded.Remove(node.Id);
+            else graphExpanded.Add(node.Id);
+            GUI.FocusControl(null);
+            return;
+        }
+        if (Event.current.type == EventType.Repaint)
+        {
+            var inputs = node.Inputs;
+            var outputs = node.Outputs;
+            DrawSide(false, inputs, outputs.Count);
+            DrawSide(true, outputs, inputs.Count);
+        }
+        var content = new Rect(card.x + 7, card.y + GraphPortsHeight(node), card.width - 14, card.height - GraphPortsHeight(node) - 5);
+        if (expanded)
+        {
+            EditorTheme.Fill(new Rect(card.x + 2, content.y, card.width - 4, 1), theme.Edge);
+            DrawGraphMenu(node, content);
+        }
+        else if (HasGraphBinding(node.Kind) || node.Kind == GraphKind.Text) DrawGraphSummary(content, GraphBindingLabel(node));
+
+        void DrawSide(bool output, IReadOnlyList<GraphPort> ports, int otherCount)
+        {
             for (int i = 0; i < ports.Count; i++)
             {
                 var port = ports[i];
                 Vector2 p = GraphSocket(node, output, i) + graphPan;
                 if (p.y < -10 || p.y > GraphViewport.height + 10) continue;
-                float w = other.Count <= i ? GraphCardWidth - 36 : GraphCardWidth / 2 - 16;
-                string text = GraphPortLabel(node, output, i);
-                GUI.Label(new Rect(output ? p.x - 8 - w : p.x + 8, p.y - 10, w, 20), new GUIContent(text, text), output ? graphRightLabel! : graphLeftLabel!);
+                float w = otherCount <= i ? card.width - 36 : card.width / 2 - 16;
+                string text = GraphPortLabel(node, output, i, port);
+                GUI.Label(new Rect(output ? p.x - 8 - w : p.x + 8, p.y - 10, w, 20), new GUIContent(text, GraphPortHint(node, output, i, port)), output ? graphRightLabel! : graphLeftLabel!);
                 bool selected = graphSelection == node && graphPort == port.Id && graphOutput == output;
                 if (selected) EditorTheme.Fill(new Rect(p.x - 6, p.y - 6, 12, 12), theme.Body.normal.textColor);
                 EditorTheme.Fill(new Rect(p.x - 4, p.y - 4, 8, 8), GraphSignalColor(port.Signal));
@@ -513,24 +584,132 @@ internal sealed partial class RuleEditor
         }
     }
 
+    // A button can extend past the group boundary. Release still clears its hot control when dropped outside.
+    private bool GraphCardButton(GraphNode node, string action, Rect rect, string label, bool selected = false, bool enabled = true, string? tooltip = null)
+    {
+        GUI.SetNextControlName("irs-graph-" + action + "-" + node.Id);
+        bool activated = theme.Click(rect, label, selected: selected, enabled: enabled, tooltip: tooltip);
+        return activated && (Event.current.rawType != EventType.MouseUp || new Rect(Vector2.zero, GraphViewport.size).Contains(Event.current.mousePosition));
+    }
+
+    private void DrawGraphSummary(Rect rect, string text) => GUI.Label(rect, new GUIContent(text, text), graphLeftLabel!);
+
+    private string GraphBindingLabel(GraphNode node)
+    {
+        if (node.Kind == GraphKind.Text) return string.IsNullOrEmpty(node.Text) ? T("No text bound", "尚未填写文本") : T("Text", "文本") + " · " + node.Text!.Length;
+        if (node.Kind == GraphKind.Source && node.AllItems) return T("Current item", "当前物品");
+        if (node.Predicate != null) return DescribeScriptPredicate(node.Predicate);
+        return node.Kind == GraphKind.Source ? T("No data bound", "尚未绑定数据") : T("No condition selected", "尚未选择条件");
+    }
+
+    private void DrawGraphMenu(GraphNode node, Rect area)
+    {
+        float x = area.x, y = area.y + 3, w = area.width;
+        Rect summary = new(x + 1, y, w - 2, 20);
+        if (HasGraphBinding(node.Kind))
+        {
+            DrawGraphSummary(summary, GraphBindingLabel(node));
+            y += 22;
+            if (node.Kind == GraphKind.Source)
+            {
+                if (GraphCardButton(node, "current", new Rect(x, y, w, 24), T("Current item", "当前物品"), selected: node.AllItems) && !node.AllItems)
+                    EditGraph(() => { node.AllItems = true; node.Predicate = null; });
+                y += 28;
+            }
+            string choose = node.Kind == GraphKind.Source ? T("Choose subset…", "选择数据子集…") : T("Choose condition…", "选择判断条件…");
+            if (GraphCardButton(node, "choose", new Rect(x, y, w - 62, 24), choose))
+                PickScriptPredicate(node.Predicate, predicate =>
+                {
+                    if (node.AllItems || predicate.ToScript() != node.Predicate?.ToScript())
+                        EditGraph(() => { node.AllItems = false; node.Predicate = predicate; });
+                });
+            if (GraphCardButton(node, "clear", new Rect(x + w - 58, y, 58, 24), T("Clear", "清除"), enabled: node.AllItems || node.Predicate != null))
+                EditGraph(() => { node.AllItems = false; node.Predicate = null; });
+        }
+        else if (node.Kind == GraphKind.Text)
+        {
+            DrawGraphSummary(summary, GraphBindingLabel(node));
+            GUI.SetNextControlName("irs-graph-text-" + node.Id);
+            string original = node.Text ?? "";
+            string edited = GUI.TextArea(new Rect(x, y + 22, w, 60), original, theme.TextArea);
+            if (edited != original)
+            {
+                BeginGraphTyping(node);
+                node.Text = edited.Length == 0 ? null : edited;
+            }
+            if (GraphCardButton(node, "clear", new Rect(x + w - 58, y + 86, 58, 24), T("Clear", "清除"), enabled: !string.IsNullOrEmpty(node.Text)))
+            {
+                EditGraph(() => node.Text = null);
+                GUI.FocusControl(null);
+            }
+        }
+        else if (node.Kind == GraphKind.Module)
+        {
+            DrawGraphSummary(summary, node.Inputs.Count + node.Outputs.Count == 0
+                ? T("No ports. Add them inside.", "暂无端口，可在模块内添加。")
+                : T("Ports are defined inside the module.", "可在模块内编辑端口。"));
+            if (GraphCardButton(node, "open", new Rect(x, y + 22, w, 24), T("Edit body ›", "编辑内部 ›"))) OpenGraphModule(node);
+        }
+        else if (node.Kind == GraphKind.Regex)
+        {
+            bool Connected(int input) => node.Graph.Edges.Exists(edge => edge.To == node.Id && edge.Input == input);
+            DrawGraphSummary(summary, Connected(0) ? T("Content connected", "已连接待筛内容") : T("Connect text or data to Content", "待筛内容：连接文本或数据"));
+            DrawGraphSummary(new Rect(x, y + 19, w, 20), Connected(1) ? T("Pattern connected", "已连接正则表达式") : T("Connect a text pattern", "正则表达式：连接文本"));
+            DrawGraphSummary(new Rect(x, y + 38, w, 20), Connected(2) ? T("Scope connected", "已连接筛选范围") : T("Scope unrestricted", "未接范围：不限"));
+        }
+        else
+        {
+            int connections = 0;
+            foreach (var edge in node.Graph.Edges) if (edge.From == node.Id || edge.To == node.Id) connections++;
+            DrawGraphSummary(summary, connections == 0 ? T("No connections", "尚未接线") : T("Connections", "连线数") + " · " + connections);
+        }
+    }
+
+    private void BeginGraphTyping(GraphNode node)
+    {
+        if (graphTyping != node) RecordGraphUndo(BlockGraphFile.Snapshot(blockGraph));
+        graphTyping = node;
+        MarkGraphChanged();
+    }
+
     private string GraphTitle(GraphNode node) => node.Kind is GraphKind.Module or GraphKind.Inlet or GraphKind.Outlet && !string.IsNullOrWhiteSpace(node.Name)
         ? node.Name : GraphKindLabel(node.Kind);
 
-    private string GraphPortLabel(GraphNode node, bool output, int index)
+    private string GraphPortLabel(GraphNode node, bool output, int index, GraphPort port)
     {
-        var port = (output ? node.Outputs : node.Inputs)[index];
         if (node.Kind == GraphKind.Module) return port.Name;
-        if (node.Kind == GraphKind.If && output) return index == 0 ? T("True", "真") : T("False", "假");
+        if (node.Kind is GraphKind.If or GraphKind.Branch && output) return index == 0 ? T("True", "真") : T("False", "假");
         if (node.Kind is GraphKind.And or GraphKind.Or && !output) return index == 0 ? "A" : "B";
+        if (node.Kind == GraphKind.Regex && !output) return index switch
+        {
+            0 => T("Content", "待筛内容"), 1 => T("Pattern", "正则表达式"), _ => T("Scope (optional)", "范围（可选）")
+        };
         return GraphSignalLabel(port.Signal);
     }
 
-    private string GraphSignalLabel(GraphSignal signal) => signal == GraphSignal.Data ? T("Data", "数据") : T("Condition", "条件");
+    private string GraphPortHint(GraphNode node, bool output, int index, GraphPort port)
+    {
+        if (node.Kind == GraphKind.Regex && !output) return index switch
+        {
+            0 => T("Filter item data or individual lines of text", "筛选物品数据或逐行筛选文本"),
+            1 => T("Connect the regular expression as text", "连接写有正则表达式的文本积木"),
+            _ => T("Optional scope. Connect data or one item ID per line.", "可选范围，可接数据或每行一个物品 ID 的文本。")
+        };
+        if (!output && port.Signal == GraphSignal.Data) return T("Accepts data or text", "接受数据或文本");
+        if (output && port.Signal == GraphSignal.Text) return T("Connect to text or data inputs", "可接文本或数据输入");
+        return GraphPortLabel(node, output, index, port) + " · " + GraphSignalLabel(port.Signal);
+    }
+
+    private string GraphSignalLabel(GraphSignal signal) => signal switch
+    {
+        GraphSignal.Data => T("Data", "数据"), GraphSignal.Text => T("Text", "文本"), _ => T("Condition", "条件")
+    };
     private string GraphKindLabel(GraphKind kind) => kind switch
     {
-        GraphKind.Input => T("Input", "输入"), GraphKind.Include => T("Include", "包含"), GraphKind.Exclude => T("Exclude", "不包含"),
+        GraphKind.Source or GraphKind.Input => T("Input", "输入"), GraphKind.Include => T("Include", "包含"), GraphKind.Exclude => T("Exclude", "不包含"),
         GraphKind.Predicate => T("Test", "判定"), GraphKind.True => T("True", "真"), GraphKind.False => T("False", "假"),
-        GraphKind.And => T("AND", "且"), GraphKind.Or => T("OR", "或"), GraphKind.Not => T("NOT", "非"), GraphKind.If => T("IF", "如果"),
+        GraphKind.And => T("AND", "且"), GraphKind.Or => T("OR", "或"), GraphKind.Not => T("NOT", "非"), GraphKind.Branch or GraphKind.If => T("IF", "如果"),
+        GraphKind.Condition => T("Condition", "条件"), GraphKind.Text => T("Text", "文本"), GraphKind.Regex => T("Regex", "正则"),
         GraphKind.Inlet => T("Inlet", "输入接口"), GraphKind.Outlet => T("Outlet", "输出接口"), _ => T("Module", "空模块")
     };
 
@@ -559,7 +738,7 @@ internal sealed partial class RuleEditor
         {
             var p = (graphOutput ? node.Outputs : node.Inputs)[index];
             string direction = graphOutput ? T("Output", "输出") : T("Input", "输入");
-            string text = GraphTitle(node) + "  /  " + direction + "  ·  " + GraphPortLabel(node, graphOutput, index) + "  (" + GraphSignalLabel(p.Signal) + ")";
+            string text = GraphTitle(node) + "  /  " + direction + "  ·  " + GraphPortLabel(node, graphOutput, index, p) + "  (" + GraphSignalLabel(p.Signal) + ")";
             GUI.Label(new Rect(x, 409, 511 - x, 32), new GUIContent(text, text), theme.Body);
             GUI.SetNextControlName("irs-graph-disconnect");
             if (theme.Click(new Rect(517, 412, 127, 27), graphOutput ? T("Disconnect output", "断开输出连线") : T("Disconnect input", "断开输入连线"), enabled: CanvasGraph.Edges.Exists(MatchesGraphPort)))
@@ -569,13 +748,11 @@ internal sealed partial class RuleEditor
         {
             GUI.Label(new Rect(x, 410, 48, 31), T("Name", "名称"), theme.Body);
             GUI.SetNextControlName("irs-graph-name");
-            string name = GUI.TextField(new Rect(x + 47, 412, 220, 27), node.Name, theme.TextField);
+            string name = GUI.TextField(new Rect(x + 47, 412, node.IsBoundary ? 170 : 220, 27), node.Name, theme.TextField);
             if (name != node.Name)
             {
-                if (graphRenaming != node) RecordGraphUndo(BlockGraphFile.Snapshot(blockGraph));
-                graphRenaming = node;
+                BeginGraphTyping(node);
                 node.Name = name;
-                MarkGraphChanged();
             }
             if (node.Kind == GraphKind.Module)
             {
@@ -584,24 +761,16 @@ internal sealed partial class RuleEditor
             }
             else
             {
-                GUI.Label(new Rect(x + 276, 410, 54, 31), T("Signal", "信号"), theme.Body);
-                DrawSignal(GraphSignal.Data, x + 332, 76);
-                DrawSignal(GraphSignal.Condition, x + 412, 98);
+                GUI.Label(new Rect(x + 224, 410, 48, 31), T("Signal", "信号"), theme.Body);
+                DrawSignal(GraphSignal.Data, x + 272, 62);
+                DrawSignal(GraphSignal.Condition, x + 338, 91);
+                DrawSignal(GraphSignal.Text, x + 433, 64);
             }
         }
         else
         {
-            string text = node.Kind == GraphKind.Predicate && node.Predicate != null ? DescribeScriptPredicate(node.Predicate) : GraphKindLabel(node.Kind);
-            GUI.Label(new Rect(x, 410, 509 - x, 31), new GUIContent(text, text), theme.Body);
-            if (node.Kind == GraphKind.Predicate)
-            {
-                GUI.SetNextControlName("irs-graph-predicate");
-                if (theme.Click(new Rect(517, 412, 127, 27), T("Choose test…", "选择判断条件…")))
-                    PickScriptPredicate(node.Predicate, predicate =>
-                    {
-                        if (predicate.ToScript() != node.Predicate?.ToScript()) EditGraph(() => node.Predicate = predicate);
-                    });
-            }
+            string text = HasGraphBinding(node.Kind) || node.Kind == GraphKind.Text ? GraphBindingLabel(node) : GraphTitle(node);
+            GUI.Label(new Rect(x, 410, 620 - x, 31), new GUIContent(text, text), theme.Body);
         }
         GUI.SetNextControlName("irs-graph-delete");
         if (theme.Click(new Rect(718, 412, 87, 27), T("Delete", "删除积木"))) DeleteGraphSelection();

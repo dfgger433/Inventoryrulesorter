@@ -56,9 +56,18 @@ internal sealed class CustomTagMatcher
 
     private void BindScript(Plan plan, DynamicTagCondition condition, ILookup<string, SortRule> rules)
     {
-        var predicates = new Dictionary<string, Predicate>(Names);
+        var predicates = new Dictionary<string, Predicate>(StringComparer.Ordinal);
         foreach (var reference in condition.References)
-            predicates.Add(reference, Bind(plan, reference, rules));
+        {
+            if (condition.RegexFilters.TryGetValue(reference, out var regex))
+            {
+                // An unscoped regex includes display names, which are snapshot-local. For a
+                // single definition field compare its exact spelling (inline regex flags can matter).
+                plan.Uses |= regex.Field.HasValue ? InputFor(regex.Field.Value) | Inputs.ExactText : Inputs.Runtime;
+                predicates.Add(reference, (item, _) => regex.Matches(item));
+            }
+            else predicates.Add(reference, Bind(plan, reference, rules));
+        }
         plan.Body = (item, defer) => condition.Evaluate(reference => predicates[reference](item, defer));
     }
 
@@ -70,6 +79,9 @@ internal sealed class CustomTagMatcher
         ArgumentException Invalid(string reason) => new($"{plan.Name}, reference '{reference}': {reason}.");
         switch (kind)
         {
+            case "textids":
+                var ids = new HashSet<string>(RegexItemFilter.Lines(value).Select(line => line.Trim()), Names);
+                return (item, _) => ids.Contains(item.Id);
             case "quality":
                 plan.Uses |= Inputs.Quality;
                 return (item, _) => item.CraftingQualities.ContainsKey(value);
@@ -203,7 +215,7 @@ internal sealed class CustomTagMatcher
     }
 
     [Flags]
-    private enum Inputs { Id = 0, Role = 1, Quality = 2, Tag = 4, Category = 8, Slot = 16, ModId = 32, Runtime = 64 }
+    private enum Inputs { Id = 0, Role = 1, Quality = 2, Tag = 4, Category = 8, Slot = 16, ModId = 32, Runtime = 64, ExactText = 128 }
 
     // Unknown/new fields always take the conservative instance-local path.
     private static Inputs InputFor(RuleMatchField field) => field switch {
@@ -230,14 +242,18 @@ internal sealed class CustomTagMatcher
 
         // Usually game snapshots share definition data. Also handle public API projections or late
         // registry updates that supply different definition metadata for the same item identifier.
-        private bool SameDefinition(ItemInfo a, ItemInfo b) =>
+        private bool SameDefinition(ItemInfo a, ItemInfo b)
+        {
+            var comparer = (Uses & Inputs.ExactText) != 0 ? StringComparer.Ordinal : Names;
+            return comparer.Equals(a.Id, b.Id) &&
             ((Uses & Inputs.Role) == 0 || a.CraftingRoles == b.CraftingRoles) &&
-            ((Uses & Inputs.Category) == 0 || Names.Equals(a.Category, b.Category)) &&
-            ((Uses & Inputs.Slot) == 0 || Names.Equals(a.EquipmentSlot, b.EquipmentSlot)) &&
-            ((Uses & Inputs.ModId) == 0 || Names.Equals(a.ModId, b.ModId)) &&
+            ((Uses & Inputs.Category) == 0 || comparer.Equals(a.Category, b.Category)) &&
+            ((Uses & Inputs.Slot) == 0 || comparer.Equals(a.EquipmentSlot, b.EquipmentSlot)) &&
+            ((Uses & Inputs.ModId) == 0 || comparer.Equals(a.ModId, b.ModId)) &&
             ((Uses & Inputs.Quality) == 0 || ReferenceEquals(a.CraftingQualities, b.CraftingQualities) ||
-                (a.CraftingQualities.Count == b.CraftingQualities.Count && a.CraftingQualities.Keys.All(b.CraftingQualities.ContainsKey))) &&
-            ((Uses & Inputs.Tag) == 0 || ReferenceEquals(a.Tags, b.Tags) || a.Tags.SequenceEqual(b.Tags, Names));
+                a.CraftingQualities.Keys.SequenceEqual(b.CraftingQualities.Keys, comparer)) &&
+            ((Uses & Inputs.Tag) == 0 || ReferenceEquals(a.Tags, b.Tags) || a.Tags.SequenceEqual(b.Tags, comparer));
+        }
 
         internal bool TryGet(ItemInfo item, out bool value)
         {
