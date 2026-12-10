@@ -19,6 +19,7 @@ public static class GameItemCatalog
     public const string UnknownModId = "unknown";
 
     private static Dictionary<string, int>? vanillaOrder;
+    private static (List<Recipe>? Source, int Count, RecipeRoleIndex? Index) recipeRoles;
 
     /// <summary>Gets a fresh snapshot of all item definitions known to the game and CUCoreLib.</summary>
     /// <returns>One metadata record per registered item ID, including secret or unobtainable definitions.</returns>
@@ -137,7 +138,18 @@ public static class GameItemCatalog
         return new ItemInfo(id, name, DisplayModName(modId), isVanilla, info?.category,
             info?.wearSlotId, weight: info?.weight, value: info?.value, condition: condition,
             registryOrder: originalIndex ?? registryOrder, modId: modId, tags: info?.tags?.Split(','),
-            wearable: info?.wearable, craftingQualities: qualities);
+            wearable: info?.wearable, craftingQualities: qualities)
+            .WithCraftingRoles(ReadCraftingRoles(id, info));
+    }
+
+    private static CraftingRole? ReadCraftingRoles(string id, global::ItemInfo? info)
+    {
+        var recipes = Recipes.recipes;
+        if (recipes == null || recipes.Count == 0) return null;
+        // CUCoreLib injects into the live list. Reindex on late registrations or a new game list.
+        if (recipeRoles.Index == null || recipeRoles.Source != recipes || recipeRoles.Count != recipes.Count)
+            recipeRoles = (recipes, recipes.Count, new RecipeRoleIndex(recipes));
+        return recipeRoles.Index.GetRoles(id, info?.qualities);
     }
 
     internal static void Install(Harmony harmony)

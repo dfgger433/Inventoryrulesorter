@@ -52,10 +52,10 @@ namespace InventoryRuleSorter
             if (profile is null)
                 throw new ArgumentNullException(nameof(profile));
 
-            return Comparer<ItemInfo>.Create((left, right) => Compare(left, right, profile.Rules));
+            return Comparer<ItemInfo>.Create((left, right) => Compare(left, right, profile));
         }
 
-        private static int Compare(ItemInfo? left, ItemInfo? right, IReadOnlyList<SortRule> rules)
+        private static int Compare(ItemInfo? left, ItemInfo? right, SortProfile profile)
         {
             if (ReferenceEquals(left, right))
                 return 0;
@@ -64,9 +64,9 @@ namespace InventoryRuleSorter
             if (right is null)
                 return -1;
 
-            foreach (var rule in rules)
+            foreach (var rule in profile.Rules)
             {
-                int comparison = CompareRule(left, right, rule);
+                int comparison = CompareRule(left, right, rule, profile);
                 if (comparison != 0)
                     return comparison;
             }
@@ -74,7 +74,7 @@ namespace InventoryRuleSorter
             return 0;
         }
 
-        private static int CompareRule(ItemInfo left, ItemInfo right, SortRule rule)
+        private static int CompareRule(ItemInfo left, ItemInfo right, SortRule rule, SortProfile profile)
         {
             bool descending = rule.Descending;
             return rule.Kind switch
@@ -89,7 +89,7 @@ namespace InventoryRuleSorter
                 RuleKind.Condition => CompareNumber(left.Condition, right.Condition, descending),
                 RuleKind.Count => CompareNumber(left.Count, right.Count, descending),
                 RuleKind.RegistryOrder => CompareNumber(left.RegistryOrder, right.RegistryOrder, descending),
-                RuleKind.Group => CompareRank(rule.GroupRank(left), rule.GroupRank(right), descending),
+                RuleKind.Group => CompareRank(rule.GroupRank(left, profile), rule.GroupRank(right, profile), descending),
                 RuleKind.AmmoRounds => CompareNumber(left.AmmoRounds, right.AmmoRounds, descending),
                 RuleKind.AmmoMaxRounds => CompareNumber(left.AmmoMaxRounds, right.AmmoMaxRounds, descending),
                 RuleKind.BatteryCharge => CompareNumber(left.BatteryCharge, right.BatteryCharge, descending),

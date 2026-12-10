@@ -1,0 +1,10 @@
+{
+  "name": "纯工具优先",
+  "kind": "Group",
+  "groups": [
+    {
+      "name": "纯工具优先",
+      "script": "return (quality(\"cutting\") || quality(\"hammering\")) && role(\"tool\") && !role(\"material\");"
+    }
+  ]
+}

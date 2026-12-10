@@ -2,8 +2,17 @@
   "name": "液体：按内容",
   "kind": "Group",
   "groups": [
-    { "name": "含清水", "match": { "Liquid": ["water"] } },
-    { "name": "含其他液体", "match": { "HasLiquid": ["true"] } },
-    { "name": "空容器", "match": { "HasLiquid": ["false"] } }
+    {
+      "name": "含清水",
+      "script": "return matches(\"Liquid\", \"water\");"
+    },
+    {
+      "name": "含其他液体",
+      "script": "return matches(\"HasLiquid\", \"true\");"
+    },
+    {
+      "name": "空容器",
+      "script": "return matches(\"HasLiquid\", \"false\");"
+    }
   ]
 }

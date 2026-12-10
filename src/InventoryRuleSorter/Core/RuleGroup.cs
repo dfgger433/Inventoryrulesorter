@@ -20,7 +20,7 @@ public enum RuleMatchField
     ModId,
     /// <summary>The display name of the source mod.</summary>
     ModName,
-    /// <summary>Any tag on the item.</summary>
+    /// <summary>Any game-provided tag on the item.</summary>
     Tag,
     /// <summary>Any crafting quality ID on the item.</summary>
     Quality,
@@ -48,9 +48,11 @@ public enum RuleMatchField
     HasBattery,
     /// <summary>Whether a live item has any liquid content.</summary>
     HasLiquid,
+    /// <summary>Any named custom tag in the supplied profile that matches this item.</summary>
+    CustomTag,
 }
 
-/// <summary>Defines a named group matched by exact, case-insensitive text values.</summary>
+/// <summary>Defines a named sorting group using field matches or a membership script.</summary>
 public sealed class RuleGroup
 {
     private readonly Dictionary<RuleMatchField, IReadOnlyList<string>> match;
@@ -77,10 +79,25 @@ public sealed class RuleGroup
         Match = new System.Collections.ObjectModel.ReadOnlyDictionary<RuleMatchField, IReadOnlyList<string>>(this.match);
     }
 
+    /// <summary>Creates a named sorting group whose membership is determined by a script.</summary>
+    /// <param name="name">The nonblank group label.</param>
+    /// <param name="condition">The membership script, evaluated in the owning profile.</param>
+    public RuleGroup(string name, DynamicTagCondition condition)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A group needs a name.", nameof(name));
+        Name = name.Trim();
+        Condition = condition ?? throw new ArgumentNullException(nameof(condition));
+        match = new Dictionary<RuleMatchField, IReadOnlyList<string>>();
+        Match = new System.Collections.ObjectModel.ReadOnlyDictionary<RuleMatchField, IReadOnlyList<string>>(match);
+    }
+
+    /// <summary>Gets the membership script, or null for a field-based group.</summary>
+    public DynamicTagCondition? Condition { get; }
+
     /// <summary>Gets the group label.</summary>
     public string Name { get; }
 
-    /// <summary>Gets the fields and allowed values defining this group.</summary>
+    /// <summary>Gets the fields and allowed values defining a field-based group. Empty for a script-based group.</summary>
     public IReadOnlyDictionary<RuleMatchField, IReadOnlyList<string>> Match { get; }
 
     private static bool TryReadNumber(ItemInfo item, RuleMatchField field, out double value)
@@ -98,10 +115,18 @@ public sealed class RuleGroup
         return !double.IsNaN(value) && !double.IsInfinity(value);
     }
 
-    internal bool Matches(ItemInfo item)
+    internal bool MatchesFields(ItemInfo item, Func<ItemInfo, string, bool> hasTag)
     {
         foreach (var pair in match)
         {
+            if (pair.Key == RuleMatchField.CustomTag)
+            {
+                bool matched = false;
+                foreach (var name in pair.Value)
+                    if (hasTag(item, name)) { matched = true; break; }
+                if (!matched) return false;
+                continue;
+            }
             if (pair.Key == RuleMatchField.Tag || pair.Key == RuleMatchField.Quality || pair.Key == RuleMatchField.Liquid)
             {
                 IEnumerable<string> values = pair.Key switch

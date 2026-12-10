@@ -27,7 +27,8 @@ try {
     & dotnet test $tests -c $Configuration "-p:GameRoot=$GameRoot" --nologo
     if ($LASTEXITCODE) { throw "Tests failed with exit code $LASTEXITCODE." }
 
-    $required = @('InventoryRuleSorter.dll', 'README.md', 'docs/MATERIAL-PACK-STRUCTURE.md', 'docs/RULE-JSON.md', 'docs/inventory-rule.schema.json', 'docs/VANILLA-CLASSIFICATION.md')
+    $required = @('InventoryRuleSorter.dll', 'README.md', 'docs/MATERIAL-PACK-STRUCTURE.md', 'docs/RULE-JSON.md', 'docs/inventory-rule.schema.json', 'docs/VANILLA-CLASSIFICATION.md',
+        'Acornima.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'licenses/Acornima.txt', 'licenses/System.Runtime.CompilerServices.Unsafe.txt')
     foreach ($directory in 'rules', 'rule-candidates') {
         $sources = @(Get-ChildItem -LiteralPath (Join-Path $root $directory) -File -Filter '*.json')
         if ($sources.Count -eq 0) { throw "No rule files in $directory." }

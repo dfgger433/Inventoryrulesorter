@@ -31,14 +31,19 @@
   "$defs": {
     "group": {
       "type": "object",
-      "required": ["name", "match"],
+      "required": ["name"],
+      "oneOf": [
+        { "required": ["match"] },
+        { "required": ["script"] }
+      ],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "pattern": "\\S" },
+        "script": { "type": "string", "pattern": "\\S", "description": "JavaScript condition function body. Mutually exclusive with match." },
         "match": {
           "type": "object",
           "minProperties": 1,
-          "propertyNames": { "enum": ["Id", "Name", "Category", "EquipmentSlot", "ModId", "ModName", "Tag", "Quality", "AmmoRounds", "AmmoMaxRounds", "AmmoType", "BatteryCharge", "BatteryMaxCharge", "BatteryType", "Liquid", "LiquidTotal", "LiquidCapacity", "HasAmmo", "HasBattery", "HasLiquid"] },
+          "propertyNames": { "enum": ["Id", "Name", "Category", "EquipmentSlot", "ModId", "ModName", "Tag", "CustomTag", "Quality", "AmmoRounds", "AmmoMaxRounds", "AmmoType", "BatteryCharge", "BatteryMaxCharge", "BatteryType", "Liquid", "LiquidTotal", "LiquidCapacity", "HasAmmo", "HasBattery", "HasLiquid"] },
           "additionalProperties": {
             "type": "array",
             "minItems": 1,

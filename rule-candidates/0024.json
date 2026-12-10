@@ -1,0 +1,10 @@
+{
+  "name": "有性质的纯材料优先",
+  "kind": "Group",
+  "groups": [
+    {
+      "name": "有性质的纯材料优先",
+      "script": "return hasQuality() && role(\"material\") && !role(\"tool\");"
+    }
+  ]
+}

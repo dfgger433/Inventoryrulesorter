@@ -8,8 +8,14 @@ using UnityEngine;
 namespace InventoryRuleSorter;
 
 /// <summary>Edits a private working copy of the shared sorting profile.</summary>
-internal sealed class RuleEditor : IDisposable
+internal sealed partial class RuleEditor : IDisposable
 {
+    private enum Page { Priority, CustomTags, CustomRules }
+
+    private Page page;
+    private readonly List<CustomTag> customTags = new();
+    private string[] nativeTags = Array.Empty<string>();
+    private IMECompositionMode? previousImeMode;
     private const float Width = 828f;
     private const float Height = 504f;
     private const float RowHeight = 34f;
@@ -40,27 +46,40 @@ internal sealed class RuleEditor : IDisposable
         if (IsOpen) return;
         this.chinese = chinese;
         this.candidates = candidates;
+        page = Page.Priority;
         ResetDraft(profile);
+        customTags.Clear();
+        customTags.AddRange(profile.CustomTags);
+        ResetCustomTagsPage();
+        ResetCustomRulesPage();
         SetCatalog(items);
         theme.Select(packId);
         IsOpen = true;
     }
 
-    internal void Close() => IsOpen = false;
+    internal void Close()
+    {
+        if (previousImeMode.HasValue) Input.imeCompositionMode = previousImeMode.Value;
+        previousImeMode = null;
+        IsOpen = false;
+    }
 
     internal void SetCatalog(IEnumerable<ItemInfo> items)
     {
         var categories = new Dictionary<string, Choice>(KeyComparer);
         var slots = new Dictionary<string, Choice>(KeyComparer);
         var mods = new Dictionary<string, Choice>(KeyComparer);
+        var knownTags = new SortedSet<string>(KeyComparer);
         foreach (ItemInfo item in items)
         {
+            knownTags.UnionWith(item.Tags);
             AddChoice(categories, item.Category, item.Category);
             AddChoice(slots, item.EquipmentSlot, item.EquipmentSlot);
             if (item.IsVanilla) continue;
             string modKey = string.IsNullOrWhiteSpace(item.ModId) ? item.ModName : item.ModId;
             AddChoice(mods, modKey, string.IsNullOrWhiteSpace(item.ModName) ? modKey : item.ModName);
         }
+        nativeTags = knownTags.ToArray();
         catalog[RuleKind.Category] = OrderChoices(categories);
         catalog[RuleKind.EquipmentSlot] = OrderChoices(slots);
         catalog[RuleKind.ModName] = OrderChoices(mods);
@@ -70,9 +89,9 @@ internal sealed class RuleEditor : IDisposable
     {
         if (!IsOpen) return;
         Event evt = Event.current;
-        if (evt.type == EventType.KeyDown && evt.keyCode == KeyCode.Escape)
+        if (evt.type == EventType.KeyDown && evt.keyCode == KeyCode.Escape && string.IsNullOrEmpty(Input.compositionString))
         {
-            if (showRules) showRules = false;
+            if (page == Page.Priority && showRules) showRules = false;
             else Close();
             evt.Use();
             return;
@@ -115,19 +134,62 @@ internal sealed class RuleEditor : IDisposable
         theme.Surface(new Rect(0, 0, Width, Height), "panel", theme.Panel);
         theme.Surface(new Rect(12, 12, Width - 24, 52), "header", theme.Header);
         theme.Surface(new Rect(22, 22, 28, 28), "sortIcon", theme.Accent);
-        GUI.Label(new Rect(60, 15, 680, 28), T("Inventory sort rules", "库存排序规则"), theme.Title);
-        GUI.Label(new Rect(60, 41, 680, 18), T("Rules run from top to bottom. Each later rule breaks ties.", "按从上到下的规则依次排序。相同的值由下一条规则比较。"), theme.HeaderHint);
+        GUI.Label(new Rect(60, 20, 238, 36), T("Inventory sorting", "库存排序"), theme.Title);
+        DrawPageTab(Page.Priority, 305, T("Rule priority", "规则优先级"));
+        DrawPageTab(Page.CustomTags, 457, T("Custom tags", "自定义标签"));
+        DrawPageTab(Page.CustomRules, 609, T("Custom rules", "自定义规则"));
         if (theme.Click(new Rect(771, 23, 32, 28), "×")) { Close(); return; }
 
-        DrawRules(new Rect(14, 75, 372, 371));
-        DrawDetails(new Rect(398, 75, 416, 371));
+        switch (page)
+        {
+            case Page.Priority:
+                DrawRules(new Rect(14, 75, 372, 371));
+                DrawDetails(new Rect(398, 75, 416, 371));
+                break;
+            case Page.CustomTags:
+                DrawCustomTagsPage();
+                break;
+            case Page.CustomRules:
+                DrawCustomRulesPage();
+                break;
+        }
         EditorTheme.Fill(new Rect(15, 456, Width - 30, 1), theme.Edge);
-        if (error != null) GUI.Label(new Rect(169, 464, 380, 34), error, theme.Error);
+        if (error != null) GUI.Label(new Rect(22, 459, 530, 42), error, theme.Error);
         else if (!string.IsNullOrEmpty(GUI.tooltip))
-            GUI.Label(new Rect(169, 464, 380, 34), GUI.tooltip, theme.FooterHint);
+            GUI.Label(new Rect(22, 459, 530, 42), GUI.tooltip, theme.FooterHint);
         if (theme.Click(new Rect(560, 468, 109, 25), T("Cancel", "取消"))) { Close(); return; }
-        if (theme.Click(new Rect(678, 468, 134, 25), T("Save changes", "保存规则"), primary: true)) Save();
+        if (theme.Click(new Rect(678, 468, 134, 25), T("Save changes", "保存更改"), primary: true)) Save();
     }
+
+    private void DrawPageTab(Page target, float x, string label)
+    {
+        if (!theme.Click(new Rect(x, 22, 146, 30), label, selected: page == target) || page == target) return;
+        if (!CommitCurrentPage()) return;
+        GUI.FocusControl(null);
+        error = null;
+        page = target;
+        showRules = false;
+        if (target == Page.CustomTags) ResetCustomTagsPage();
+        if (target == Page.CustomRules) ResetCustomRulesPage();
+        if (target == Page.Priority)
+        {
+            SelectRule(Math.Min(selection, rules.Count - 1));
+            if (previousImeMode.HasValue) Input.imeCompositionMode = previousImeMode.Value;
+            previousImeMode = null;
+        }
+        else if (!previousImeMode.HasValue)
+        {
+            previousImeMode = Input.imeCompositionMode;
+            Input.imeCompositionMode = IMECompositionMode.On;
+        }
+    }
+
+    private bool CommitCurrentPage() => page switch
+    {
+        Page.CustomTags => CommitCustomTagDraft(),
+        Page.CustomRules => CommitCustomRuleDraft(),
+        _ => true,
+    };
 
     private void DrawRules(Rect panel)
     {
@@ -304,12 +366,15 @@ internal sealed class RuleEditor : IDisposable
     {
         try
         {
-            save(new SortProfile(rules));
+            if (!CommitCurrentPage()) return;
+            save(new SortProfile(rules, customTags));
             Close();
         }
         catch (Exception exception)
         {
-            error = T("Could not save. Your edits are still here. Check the log or try again.", "未能保存。编辑内容仍在，请查看日志或重试。");
+            error = exception is ArgumentException || exception is System.IO.InvalidDataException
+                ? exception.Message
+                : T("Could not save. Your edits are still here. Check the log or try again.", "未能保存。编辑内容仍在，请查看日志或重试。");
             warn?.Invoke($"Could not save the inventory sort profile: {exception}");
         }
     }

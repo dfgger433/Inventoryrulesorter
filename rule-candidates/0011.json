@@ -4,11 +4,11 @@
   "groups": [
     {
       "name": "绷带",
-      "match": { "Id": ["bandage", "sterilizedbandage"] }
+      "script": "return matches(\"Id\", \"bandage\") || matches(\"Id\", \"sterilizedbandage\");"
     },
     {
       "name": "其他医疗用品",
-      "match": { "Category": ["medical"] }
+      "script": "return matches(\"Category\", \"medical\");"
     }
   ]
 }

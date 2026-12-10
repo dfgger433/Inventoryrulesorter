@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CUCoreLib.Registries;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -12,6 +13,7 @@ internal sealed partial class SorterPlugin
 {
     private BackpackButton? backpackButton;
     private RuleEditor? editor;
+    private static RuleEditor? activeEditor;
     private GameObject? inputShield;
 #if INCLUDE_SORT_PREVIEW
     private SortPreviewWindow? preview;
@@ -22,6 +24,9 @@ internal sealed partial class SorterPlugin
     {
         string root = Path.GetDirectoryName(Info.Location)!;
         editor = new RuleEditor(root, SaveProfile, message => Logger.LogWarning(message));
+        activeEditor = editor;
+        harmony!.Patch(AccessTools.Method(typeof(PlayerCamera), nameof(PlayerCamera.HandleInput)),
+            prefix: new HarmonyMethod(typeof(SorterPlugin), nameof(AllowPlayerInput)));
 #if INCLUDE_SORT_PREVIEW
         preview = new SortPreviewWindow(ReadSortedPreview);
 #endif
@@ -31,6 +36,16 @@ internal sealed partial class SorterPlugin
 #endif
         );
     }
+
+    // HandleInput polls the configured keys independently of Unity IMGUI events.
+    private static bool AllowPlayerInput(PlayerCamera __instance)
+    {
+        if (activeEditor?.IsOpen != true || __instance != PlayerCamera.main) return true;
+        if (__instance.body) __instance.body.moveDir = Vector2.zero;
+        return false;
+    }
+
+    private void OnDisable() => editor?.Close();
 
     private void OnGUI()
     {
@@ -83,16 +98,16 @@ internal sealed partial class SorterPlugin
         bool chinese = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ||
             language.Contains("中文") || language.Contains("Chinese", StringComparison.OrdinalIgnoreCase);
         string candidateDirectory = Path.Combine(Path.GetDirectoryName(Info.Location)!, "rule-candidates");
-        SortProfile candidates = SortProfile.Empty;
+        IReadOnlyList<SortRule> candidates = Array.Empty<SortRule>();
         try
         {
-            candidates = InventorySortApi.LoadRuleDirectory(candidateDirectory);
+            candidates = ProfileStore.ReadRuleFiles(candidateDirectory);
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is InvalidDataException)
         {
             Logger.LogWarning($"Could not load rule candidates from {candidateDirectory}. {error.Message}");
         }
-        editor?.Open(InventorySortApi.CurrentProfile, candidates.Rules, GameItemCatalog.GetItems(), chinese);
+        editor?.Open(InventorySortApi.CurrentProfile, candidates, GameItemCatalog.GetItems(), chinese);
     }
 
 #if INCLUDE_SORT_PREVIEW
@@ -133,6 +148,7 @@ internal sealed partial class SorterPlugin
     {
         harmony?.UnpatchSelf();
         editor?.Dispose();
+        if (ReferenceEquals(activeEditor, editor)) activeEditor = null;
         if (inputShield) Destroy(inputShield);
 #if INCLUDE_SORT_PREVIEW
         preview?.Close();

@@ -159,10 +159,11 @@ public sealed class RuleTests
         var candidates = InventorySortApi.LoadRuleDirectory(Path.Combine(AppContext.BaseDirectory, "rule-candidates"));
         CollectionAssert.AreEquivalent(Enum.GetValues<RuleKind>(), candidates.Rules.Select(rule => rule.Kind).Distinct().ToArray());
         Assert.IsTrue(candidates.Rules.All(rule => !string.IsNullOrWhiteSpace(rule.DisplayName)));
-        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.Group && rule.Groups.Any(group => group.Match.ContainsKey(RuleMatchField.Quality))));
-        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.Group && rule.Groups.Any(group => group.Match.ContainsKey(RuleMatchField.HasAmmo))));
-        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.Group && rule.Groups.Any(group => group.Match.ContainsKey(RuleMatchField.HasBattery))));
-        Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.Group && rule.Groups.Any(group => group.Match.ContainsKey(RuleMatchField.HasLiquid))));
+        var scripts = candidates.Rules.SelectMany(rule => rule.Groups).Select(group => group.Condition).ToArray();
+        Assert.IsTrue(scripts.Length > 0 && scripts.All(script => script != null));
+        var references = scripts.SelectMany(script => script!.References).ToArray();
+        foreach (var expected in new[] { "quality:cutting", "field:HasAmmo:true", "field:HasBattery:true", "field:HasLiquid:true", "role:material", "role:tool" })
+            Assert.IsTrue(references.Contains(expected, StringComparer.OrdinalIgnoreCase), expected);
         Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.AmmoRounds));
         Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.BatteryCharge));
         Assert.IsTrue(candidates.Rules.Any(rule => rule.Kind == RuleKind.LiquidTotal));
@@ -337,6 +338,49 @@ public sealed class RuleTests
             File.WriteAllText(invalid, "{\"kind\":\"Unknown\"}");
             var error = Assert.ThrowsExactly<InvalidDataException>(() => ProfileStore.Load(directory));
             StringAssert.Contains(error.Message, invalid);
+        });
+    }
+
+    [TestMethod]
+    public void CustomAndExistingTagsCanBePrioritiesInTheSameRule()
+    {
+        WithRuleDirectory(directory =>
+        {
+            var tools = new CustomTag("工具", new[] { " machete ", "MACHETE", "", "future_mod_tool" });
+            CollectionAssert.AreEquivalent(new[] { "machete", "future_mod_tool" }, tools.ItemIds.ToArray());
+            RuleGroup Tagged(RuleMatchField source, string value) => new(value,
+                new Dictionary<RuleMatchField, IReadOnlyList<string>> { [source] = new[] { value } });
+            var rule = new SortRule(new[] { Tagged(RuleMatchField.CustomTag, "工具"), Tagged(RuleMatchField.Tag, "工具") }, displayName: "工具优先");
+            ProfileStore.Save(directory, new SortProfile(new[] { rule }, new[] { tools }));
+            var loaded = InventorySortApi.LoadRuleDirectory(directory);
+            var native = new ItemInfo("game_tool", "Game tool", null, true, null, null, tags: new[] { "工具" });
+            var input = new[] { Item("machete_part", null, null), native, Item("Machete", null, null) };
+            var ordered = InventorySortApi.Sort(input, loaded);
+            CollectionAssert.AreEqual(new[] { input[2], native, input[0] }, ordered.ToArray());
+            Assert.IsTrue(RuleSorter.CreateComparer(loaded).Compare(input[2], native) < 0);
+            CollectionAssert.AreEqual(new[] { native, input[0], input[2] },
+                InventorySortApi.Sort(input, new SortProfile(loaded.Rules)).ToArray());
+
+            // Reload membership independently of the rule file (including IDs from unloaded mods).
+            var updated = new SortProfile(loaded.Rules, new[] { new CustomTag("工具", new[] { "machete_part" }) });
+            ProfileStore.Save(directory, updated);
+            CollectionAssert.AreEqual(input, InventorySortApi.Sort(input, ProfileStore.Load(directory)).ToArray());
+            Assert.IsTrue(File.Exists(Path.Combine(directory + ".bak", "tags", "definitions.json")));
+            Assert.AreEqual("future_mod_tool", loaded.CustomTags.Single().ItemIds.Single(id => id == "future_mod_tool"));
+        });
+    }
+
+    [TestMethod]
+    public void TagDefinitionsPersistWithNoActiveRules()
+    {
+        WithRuleDirectory(directory =>
+        {
+            var profile = new SortProfile(Array.Empty<SortRule>(), new[] { new CustomTag("备用", new[] { "my_mod.blade" }) });
+            ProfileStore.Save(directory, profile);
+            Assert.AreEqual(0, Directory.GetFiles(directory, "*.json").Length);
+            var reloaded = ProfileStore.Load(directory);
+            Assert.AreEqual(0, reloaded.Rules.Count);
+            Assert.AreEqual("my_mod.blade", reloaded.CustomTags.Single().ItemIds.Single());
         });
     }
 

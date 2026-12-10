@@ -136,7 +136,7 @@ namespace InventoryRuleSorter
         internal int GroupRank(ItemInfo item, SortProfile profile)
         {
             for (int i = 0; i < Groups.Count; i++)
-                if (Groups[i].Matches(item, profile)) return i;
+                if (profile.MatchesGroup(item, Groups[i])) return i;
             return int.MaxValue;
         }
 
@@ -155,7 +155,7 @@ namespace InventoryRuleSorter
     /// <summary>An immutable sequence of rules and their custom tag definitions.</summary>
     public sealed class SortProfile
     {
-        private readonly Dictionary<string, CustomTag> tagsByName = new Dictionary<string, CustomTag>(StringComparer.OrdinalIgnoreCase);
+        private readonly CustomTagMatcher matcher;
 
         /// <summary>Creates a profile from a snapshot of the supplied rules.</summary>
         /// <param name="rules">Rules from highest to lowest priority. An empty sequence preserves input order.</param>
@@ -169,7 +169,8 @@ namespace InventoryRuleSorter
         /// <param name="rules">Rules from highest to lowest priority.</param>
         /// <param name="customTags">Definitions used by custom tag matches in this profile.</param>
         /// <exception cref="ArgumentNullException">Either sequence is null.</exception>
-        /// <exception cref="ArgumentException">A sequence contains null, or tag names repeat ignoring case.</exception>
+        /// <exception cref="ArgumentException">A sequence contains null, tag names repeat ignoring case,
+        /// or a script references a missing or ambiguous name, an incompatible rule, or a membership cycle.</exception>
         public SortProfile(IEnumerable<SortRule> rules, IEnumerable<CustomTag> customTags)
         {
             if (rules is null)
@@ -193,18 +194,27 @@ namespace InventoryRuleSorter
             {
                 if (tag is null)
                     throw new ArgumentException("A sorting profile cannot contain a null tag.", nameof(customTags));
-                if (!tagsByName.TryAdd(tag.Name, tag))
-                    throw new ArgumentException($"Duplicate custom tag '{tag.Name}'.", nameof(customTags));
                 tags.Add(tag);
             }
             CustomTags = tags.AsReadOnly();
+            matcher = new CustomTagMatcher(this);
         }
 
         /// <summary>Gets the custom tag definitions in their supplied order.</summary>
         public IReadOnlyList<CustomTag> CustomTags { get; }
 
-        internal bool HasCustomTag(string itemId, string tagName) =>
-            tagsByName.TryGetValue(tagName, out var tag) && tag.Contains(itemId);
+        /// <summary>Checks explicit IDs and dynamic membership using this profile's session cache.</summary>
+        /// <param name="item">The item snapshot to classify.</param>
+        /// <param name="tagName">The case-insensitive custom tag name.</param>
+        /// <returns>True if the named tag exists and matches the item.</returns>
+        public bool HasCustomTag(ItemInfo item, string tagName)
+        {
+            if (item == null) throw new ArgumentNullException(nameof(item));
+            if (tagName == null) throw new ArgumentNullException(nameof(tagName));
+            return matcher.Matches(item, tagName);
+        }
+
+        internal bool MatchesGroup(ItemInfo item, RuleGroup group) => matcher.Matches(item, group);
 
         /// <summary>Gets a profile that preserves input order.</summary>
         public static SortProfile Empty { get; } = new SortProfile(Array.Empty<SortRule>());

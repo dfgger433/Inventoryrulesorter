@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace InventoryRuleSorter;
 
-/// <summary>A named set of exact item IDs for use in custom group matches.</summary>
+/// <summary>A named group containing explicit item IDs and items selected by its optional script.</summary>
 public sealed class CustomTag
 {
     private readonly HashSet<string> members = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -13,8 +13,15 @@ public sealed class CustomTag
     /// <param name="itemIds">Item IDs to trim and deduplicate case-insensitively. Blank IDs are skipped.</param>
     /// <exception cref="ArgumentException"><paramref name="name"/> is blank.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="itemIds"/> is null.</exception>
-    public CustomTag(string name, IEnumerable<string> itemIds)
+    public CustomTag(string name, IEnumerable<string> itemIds) : this(name, itemIds, null) { }
+
+    /// <summary>Creates a tag that accepts explicit IDs first, then evaluates its optional condition.</summary>
+    /// <param name="name">The nonblank tag name.</param>
+    /// <param name="itemIds">The explicit IDs, compared case-insensitively.</param>
+    /// <param name="condition">The script evaluated for items not listed by ID, or null for a static tag.</param>
+    public CustomTag(string name, IEnumerable<string> itemIds, DynamicTagCondition? condition)
     {
+        Condition = condition;
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A custom tag needs a name.", nameof(name));
         if (itemIds == null) throw new ArgumentNullException(nameof(itemIds));
 
@@ -34,6 +41,9 @@ public sealed class CustomTag
 
     /// <summary>Gets the distinct item IDs, including IDs absent from the current game registry.</summary>
     public IReadOnlyList<string> ItemIds { get; }
+
+    /// <summary>Gets the optional script that can match additional items.</summary>
+    public DynamicTagCondition? Condition { get; }
 
     internal bool Contains(string itemId) => members.Contains(itemId);
 }

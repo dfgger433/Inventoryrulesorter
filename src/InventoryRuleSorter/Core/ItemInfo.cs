@@ -95,6 +95,21 @@ namespace InventoryRuleSorter
         /// <summary>Gets the crafting quality amounts indexed by case-insensitive quality ID.</summary>
         public IReadOnlyDictionary<string, double> CraftingQualities { get; }
 
+        private CraftingRole? craftingRoles;
+
+        /// <summary>Gets the item's solid recipe input roles, or null if recipes have not been read.</summary>
+        public CraftingRole? CraftingRoles => craftingRoles;
+
+        /// <summary>Creates a snapshot with the supplied crafting roles and all other metadata preserved.</summary>
+        /// <param name="roles">The roles from the recipe registry, or null if the registry is unavailable.</param>
+        /// <returns>A new metadata snapshot.</returns>
+        public ItemInfo WithCraftingRoles(CraftingRole? roles)
+        {
+            var copy = (ItemInfo)MemberwiseClone();
+            copy.craftingRoles = roles;
+            return copy;
+        }
+
         /// <summary>Gets whether the item is wearable, if known.</summary>
         public bool? Wearable { get; }
 
@@ -139,7 +154,8 @@ namespace InventoryRuleSorter
             IEnumerable<KeyValuePair<string, double>>? liquidContents = null) =>
             new ItemInfo(Id, Name, ModName, IsVanilla, Category, EquipmentSlot, Weight, Value, Condition, Count,
                 RegistryOrder, ModId, Tags, Wearable, CraftingQualities, ammoRounds, ammoMaxRounds, ammoType,
-                batteryCharge, batteryMaxCharge, batteryType, liquidTotal, liquidCapacity, liquidContents);
+                batteryCharge, batteryMaxCharge, batteryType, liquidTotal, liquidCapacity, liquidContents)
+            { craftingRoles = this.craftingRoles };
 
         /// <summary>Gets the item's position in the source registry, if available.</summary>
         public int? RegistryOrder { get; }

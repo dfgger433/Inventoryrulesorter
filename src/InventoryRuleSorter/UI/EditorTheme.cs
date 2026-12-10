@@ -37,6 +37,8 @@ internal sealed class EditorTheme : IDisposable
     internal GUIStyle Hint { get; private set; } = GUIStyle.none;
     internal GUIStyle FooterHint { get; private set; } = GUIStyle.none;
     internal GUIStyle Error { get; private set; } = GUIStyle.none;
+    internal GUIStyle TextField { get; private set; } = GUIStyle.none;
+    internal GUIStyle TextArea { get; private set; } = GUIStyle.none;
     internal Color Panel => dark ? new Color32(66, 67, 75, 255) : new Color32(203, 204, 212, 255);
     internal Color Header => dark ? new Color32(55, 56, 70, 255) : new Color32(227, 229, 239, 255);
     internal Color Well => dark ? new Color32(45, 47, 60, 255) : new Color32(183, 185, 201, 255);
@@ -96,6 +98,8 @@ internal sealed class EditorTheme : IDisposable
         Hint = Label(font, 13, FontStyle.Normal, Secondary(wellDark), true);
         FooterHint = Label(font, 13, FontStyle.Normal, Secondary(IsDarkSurface("panel")), true);
         Error = Label(font, 13, FontStyle.Bold, IsDarkSurface("panel") ? new Color32(255, 203, 203, 255) : new Color32(110, 20, 35, 255), true);
+        TextField = new GUIStyle(GUI.skin.textField) { font = font, fontSize = 14, richText = false };
+        TextArea = new GUIStyle(GUI.skin.textArea) { font = font, fontSize = 14, wordWrap = true, richText = false };
         button = Button(font, "button", "buttonHover", "buttonPressed");
         selectedButton = Button(font, "selected", "selected", "buttonPressed");
         primaryButton = Button(font, "primary", "primary", "buttonPressed");

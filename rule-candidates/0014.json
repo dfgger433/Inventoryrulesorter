@@ -2,7 +2,13 @@
   "name": "电池：是否装有电池",
   "kind": "Group",
   "groups": [
-    { "name": "有电池", "match": { "HasBattery": ["true"] } },
-    { "name": "无电池", "match": { "HasBattery": ["false"] } }
+    {
+      "name": "有电池",
+      "script": "return matches(\"HasBattery\", \"true\");"
+    },
+    {
+      "name": "无电池",
+      "script": "return matches(\"HasBattery\", \"false\");"
+    }
   ]
 }

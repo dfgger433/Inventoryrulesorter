@@ -67,11 +67,36 @@
 
 带有已知性质的液体排在前面，随后是仅有成分 ID 的液体、已知空容器、缺少成分数据的物品。降序反转各组内部的比较方向。其他 Mod 可直接用 `GameItemCatalog.Sort` 排序实际物品实例；自行构造元数据时，可在 `WithRuntimeState(liquidContents: ...)` 后调用 `WithLiquidQualities`，按成分 ID 提供性质 ID 集合。
 
+## 按标签创建规则
+
+背包设置中的 **自定义标签** 页按物品 ID 定义标签，一行一个。名称和 ID 匹配均忽略大小写。标签属于当前排序方案，保存位置为 `rules/tags/definitions.json`。例如：
+
+```json
+{
+  "工具": ["machete", "titaniummachete"]
+}
+```
+
+**自定义规则** 页可以把自定义标签和物品自带标签排列成优先级。下面的规则在升序下先匹配自定义标签「工具」，再匹配物品定义里的 `material`。`CustomTag` 从方案的成员表查物品 ID，`Tag` 从物品本身的 `Tags` 查标签，因此同名标签也可以分别引用。
+
+```json
+{
+  "kind": "Group",
+  "name": "工具与材料优先",
+  "groups": [
+    { "name": "工具", "match": { "CustomTag": ["工具"] } },
+    { "name": "材料", "match": { "Tag": ["material"] } }
+  ]
+}
+```
+
+`InventorySortApi.LoadRuleDirectory(path)` 同时读取该目录下的规则与 `tags/definitions.json`。单独调用 `LoadRuleFile` 时，可以用 `new SortProfile(new[] { rule }, tags)` 提供成员定义，`tags` 是一组 `CustomTag`。
+
 ## 按自定义分组排序
 
 `kind` 写为 `Group`。`groups` 按优先级排列，每组包含非空的 `name` 和 `match`。`match` 至少包含一个字段，每个字段的值都是非空字符串数组。
 
-支持 `Id`、`Name`、`Category`、`EquipmentSlot`、`ModId`、`ModName`、`Tag`、`Quality`、`AmmoType`、`BatteryType`、`Liquid`。支持状态字段 `AmmoRounds`、`AmmoMaxRounds`、`BatteryCharge`、`BatteryMaxCharge`、`LiquidTotal`、`LiquidCapacity`，以及 `HasAmmo`、`HasBattery`、`HasLiquid`。其中 `Tag` 匹配物品的任意一个标签，`Quality` 匹配制作性质 ID，`Liquid` 匹配容器里的液体 ID，`ModId` 匹配稳定来源 ID。多个字段必须同时满足。同一字段的数组中匹配任意一个值即可。匹配使用忽略大小写的完整文本。
+支持 `Id`、`Name`、`Category`、`EquipmentSlot`、`ModId`、`ModName`、`Tag`、`CustomTag`、`Quality`、`AmmoType`、`BatteryType`、`Liquid`。支持状态字段 `AmmoRounds`、`AmmoMaxRounds`、`BatteryCharge`、`BatteryMaxCharge`、`LiquidTotal`、`LiquidCapacity`，以及 `HasAmmo`、`HasBattery`、`HasLiquid`。其中 `Tag` 匹配物品的任意一个标签，`Quality` 匹配制作性质 ID，`Liquid` 匹配容器里的液体 ID，`ModId` 匹配稳定来源 ID。多个字段必须同时满足。同一字段的数组中匹配任意一个值即可。匹配使用忽略大小写的完整文本。
 
 运行时状态字段只对带有对应组件的活跃物品实例有值。定义表或静态目录可能没有弹药余量、电池电量和液体内容。弹药枪械把弹匣余量与膛内已上膛的一发合并为 `AmmoRounds`，弹匣本身读取 `AmmoScript.rounds`。电量按当前状态乘电池容量计算，支持独立电池；未装电池的设备电量为 0，容量缺失。液体按 `WaterContainerItem.stack` 中的液体 ID 与毫升数记录，同 ID 合并求和。普通容器的子物品不读取。
 
