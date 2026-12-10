@@ -183,12 +183,13 @@ internal sealed partial class RuleEditor
         var view = new Rect(264, 195, 537, 197);
         float width = view.width - 20;
         var style = theme.TextArea;
-        var area = new Rect(0, 0, width, Mathf.Max(view.height, style.CalcHeight(new GUIContent(ruleScript), width) + style.lineHeight));
+        string code = BlockGraphFile.Executable(ruleScript);
+        var area = new Rect(0, 0, width, Mathf.Max(view.height, style.CalcHeight(new GUIContent(code), width) + style.lineHeight));
         ruleScriptScroll = GUI.BeginScrollView(view, ruleScriptScroll, area, false, true);
         GUI.SetNextControlName("irs-rule-script");
-        string edited = GUI.TextArea(area, ruleScript, style);
+        string edited = GUI.TextArea(area, code, style);
         GUI.EndScrollView();
-        if (edited != ruleScript) { ruleScript = edited; MarkTagRuleChanged(); }
+        if (edited != code) { ruleScript = edited; MarkTagRuleChanged(); }
         if (theme.Click(new Rect(620, 405, 181, 28), T("Insert tools example", "插入工具优先示例"), enabled: string.IsNullOrWhiteSpace(ruleScript)))
         {
             ruleScript = RuleScriptExample;

@@ -24,11 +24,18 @@ $tests = Join-Path $root 'tests/InventoryRuleSorter.Tests.csproj'
 try {
     & dotnet build $project -c $Configuration -o $output "-p:GameRoot=$GameRoot" --nologo
     if ($LASTEXITCODE) { throw "Build failed with exit code $LASTEXITCODE." }
-    & dotnet test $tests -c $Configuration "-p:GameRoot=$GameRoot" --nologo
-    if ($LASTEXITCODE) { throw "Tests failed with exit code $LASTEXITCODE." }
+    & (Join-Path $PSScriptRoot 'Test-PublicApi.ps1') -AssemblyPath (Join-Path $output 'InventoryRuleSorter.dll') -GameRoot $GameRoot
+    $previousApiAssembly = $env:INVENTORYRULESORTER_API_ASSEMBLY
+    try {
+        $env:INVENTORYRULESORTER_API_ASSEMBLY = Join-Path $output 'InventoryRuleSorter.dll'
+        & dotnet test $tests -c $Configuration "-p:GameRoot=$GameRoot" --nologo
+        if ($LASTEXITCODE) { throw "Tests failed with exit code $LASTEXITCODE." }
+    } finally {
+        $env:INVENTORYRULESORTER_API_ASSEMBLY = $previousApiAssembly
+    }
 
     $required = @('InventoryRuleSorter.dll', 'README.md', 'docs/MATERIAL-PACK-STRUCTURE.md', 'docs/RULE-JSON.md', 'docs/inventory-rule.schema.json', 'docs/VANILLA-CLASSIFICATION.md',
-        'Acornima.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'licenses/Acornima.txt', 'licenses/System.Runtime.CompilerServices.Unsafe.txt')
+        'docs/DYNAMIC-TAGS.md', 'docs/GRAPH-API.md', 'Acornima.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'licenses/Acornima.txt', 'licenses/System.Runtime.CompilerServices.Unsafe.txt')
     foreach ($directory in 'rules', 'rule-candidates') {
         $sources = @(Get-ChildItem -LiteralPath (Join-Path $root $directory) -File -Filter '*.json')
         if ($sources.Count -eq 0) { throw "No rule files in $directory." }

@@ -1,0 +1,133 @@
+assembly InventoryRuleSorter, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null
+enum InventoryRuleSorter.CraftingRole : System.Enum
+enum InventoryRuleSorter.RuleKind : System.Enum
+enum InventoryRuleSorter.RuleMatchField : System.Enum
+field InventoryRuleSorter.CraftingRole InventoryRuleSorter.CraftingRole::Material = 2
+field InventoryRuleSorter.CraftingRole InventoryRuleSorter.CraftingRole::None = 0
+field InventoryRuleSorter.CraftingRole InventoryRuleSorter.CraftingRole::Tool = 1
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::AmmoMaxRounds = 13
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::AmmoRounds = 12
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::BatteryCharge = 14
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::BatteryMaxCharge = 15
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::Category = 1
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::Condition = 8
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::Count = 9
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::EquipmentSlot = 2
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::Group = 11
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::Id = 5
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::LiquidCapacity = 17
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::LiquidContents = 18
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::LiquidTotal = 16
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::ModName = 3
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::Name = 4
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::RegistryOrder = 10
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::Value = 7
+field InventoryRuleSorter.RuleKind InventoryRuleSorter.RuleKind::Weight = 6
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::AmmoMaxRounds = 9
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::AmmoRounds = 8
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::AmmoType = 10
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::BatteryCharge = 11
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::BatteryMaxCharge = 12
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::BatteryType = 13
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::Category = 2
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::CustomTag = 20
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::EquipmentSlot = 3
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::HasAmmo = 17
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::HasBattery = 18
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::HasLiquid = 19
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::Id = 0
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::Liquid = 14
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::LiquidCapacity = 16
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::LiquidTotal = 15
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::ModId = 4
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::ModName = 5
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::Name = 1
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::Quality = 7
+field InventoryRuleSorter.RuleMatchField InventoryRuleSorter.RuleMatchField::Tag = 6
+field System.Int32 InventoryRuleSorter.CraftingRole::value__
+field System.Int32 InventoryRuleSorter.RuleKind::value__
+field System.Int32 InventoryRuleSorter.RuleMatchField::value__
+field System.String InventoryRuleSorter.GameItemCatalog::UnknownModId = "unknown"
+field System.String InventoryRuleSorter.GameItemCatalog::VanillaModId = "casualties-unknown"
+instance InventoryRuleSorter.DynamicTagCondition InventoryRuleSorter.CustomTag::get_Condition()
+instance InventoryRuleSorter.DynamicTagCondition InventoryRuleSorter.RuleGroup::get_Condition()
+instance InventoryRuleSorter.ItemInfo InventoryRuleSorter.ItemInfo::WithCraftingRoles(System.Nullable`1<InventoryRuleSorter.CraftingRole> roles)
+instance InventoryRuleSorter.ItemInfo InventoryRuleSorter.ItemInfo::WithLiquidQualities(System.Func`2<System.String,System.Collections.Generic.IEnumerable`1<System.String>> resolve)
+instance InventoryRuleSorter.ItemInfo InventoryRuleSorter.ItemInfo::WithRuntimeState(System.Nullable`1<System.Int32> ammoRounds=null, System.Nullable`1<System.Int32> ammoMaxRounds=null, System.String ammoType=null, System.Nullable`1<System.Double> batteryCharge=null, System.Nullable`1<System.Double> batteryMaxCharge=null, System.String batteryType=null, System.Nullable`1<System.Double> liquidTotal=null, System.Nullable`1<System.Double> liquidCapacity=null, System.Collections.Generic.IEnumerable`1<System.Collections.Generic.KeyValuePair`2<System.String,System.Double>> liquidContents=null)
+instance InventoryRuleSorter.RuleKind InventoryRuleSorter.SortRule::get_Kind()
+instance System.Boolean InventoryRuleSorter.ItemInfo::get_IsVanilla()
+instance System.Boolean InventoryRuleSorter.SortProfile::HasCustomTag(InventoryRuleSorter.ItemInfo item, System.String tagName)
+instance System.Boolean InventoryRuleSorter.SortRule::get_Descending()
+instance System.Collections.Generic.IReadOnlyDictionary`2<InventoryRuleSorter.RuleMatchField,System.Collections.Generic.IReadOnlyList`1<System.String>> InventoryRuleSorter.RuleGroup::get_Match()
+instance System.Collections.Generic.IReadOnlyDictionary`2<System.String,System.Double> InventoryRuleSorter.ItemInfo::get_CraftingQualities()
+instance System.Collections.Generic.IReadOnlyDictionary`2<System.String,System.Double> InventoryRuleSorter.ItemInfo::get_LiquidContents()
+instance System.Collections.Generic.IReadOnlyList`1<InventoryRuleSorter.CustomTag> InventoryRuleSorter.SortProfile::get_CustomTags()
+instance System.Collections.Generic.IReadOnlyList`1<InventoryRuleSorter.RuleGroup> InventoryRuleSorter.SortRule::get_Groups()
+instance System.Collections.Generic.IReadOnlyList`1<InventoryRuleSorter.SortRule> InventoryRuleSorter.SortProfile::get_Rules()
+instance System.Collections.Generic.IReadOnlyList`1<System.String> InventoryRuleSorter.CustomTag::get_ItemIds()
+instance System.Collections.Generic.IReadOnlyList`1<System.String> InventoryRuleSorter.DynamicTagCondition::get_References()
+instance System.Collections.Generic.IReadOnlyList`1<System.String> InventoryRuleSorter.ItemInfo::get_LiquidQualities()
+instance System.Collections.Generic.IReadOnlyList`1<System.String> InventoryRuleSorter.ItemInfo::get_Tags()
+instance System.Collections.Generic.IReadOnlyList`1<System.String> InventoryRuleSorter.SortRule::get_OrderedValues()
+instance System.Nullable`1<InventoryRuleSorter.CraftingRole> InventoryRuleSorter.ItemInfo::get_CraftingRoles()
+instance System.Nullable`1<System.Boolean> InventoryRuleSorter.ItemInfo::get_Wearable()
+instance System.Nullable`1<System.Double> InventoryRuleSorter.ItemInfo::get_BatteryCharge()
+instance System.Nullable`1<System.Double> InventoryRuleSorter.ItemInfo::get_BatteryMaxCharge()
+instance System.Nullable`1<System.Double> InventoryRuleSorter.ItemInfo::get_Condition()
+instance System.Nullable`1<System.Double> InventoryRuleSorter.ItemInfo::get_LiquidCapacity()
+instance System.Nullable`1<System.Double> InventoryRuleSorter.ItemInfo::get_LiquidTotal()
+instance System.Nullable`1<System.Double> InventoryRuleSorter.ItemInfo::get_Weight()
+instance System.Nullable`1<System.Int32> InventoryRuleSorter.ItemInfo::get_AmmoMaxRounds()
+instance System.Nullable`1<System.Int32> InventoryRuleSorter.ItemInfo::get_AmmoRounds()
+instance System.Nullable`1<System.Int32> InventoryRuleSorter.ItemInfo::get_Count()
+instance System.Nullable`1<System.Int32> InventoryRuleSorter.ItemInfo::get_RegistryOrder()
+instance System.Nullable`1<System.Int32> InventoryRuleSorter.ItemInfo::get_Value()
+instance System.String InventoryRuleSorter.CustomTag::get_Name()
+instance System.String InventoryRuleSorter.DynamicTagCondition::get_Script()
+instance System.String InventoryRuleSorter.ItemInfo::get_AmmoType()
+instance System.String InventoryRuleSorter.ItemInfo::get_BatteryType()
+instance System.String InventoryRuleSorter.ItemInfo::get_Category()
+instance System.String InventoryRuleSorter.ItemInfo::get_EquipmentSlot()
+instance System.String InventoryRuleSorter.ItemInfo::get_Id()
+instance System.String InventoryRuleSorter.ItemInfo::get_ModId()
+instance System.String InventoryRuleSorter.ItemInfo::get_ModName()
+instance System.String InventoryRuleSorter.ItemInfo::get_Name()
+instance System.String InventoryRuleSorter.RuleGroup::get_Name()
+instance System.String InventoryRuleSorter.SortRule::get_DisplayName()
+instance System.Void InventoryRuleSorter.CustomTag::.ctor(System.String name, System.Collections.Generic.IEnumerable`1<System.String> itemIds, InventoryRuleSorter.DynamicTagCondition condition)
+instance System.Void InventoryRuleSorter.CustomTag::.ctor(System.String name, System.Collections.Generic.IEnumerable`1<System.String> itemIds)
+instance System.Void InventoryRuleSorter.DynamicTagCondition::.ctor(System.String script)
+instance System.Void InventoryRuleSorter.ItemInfo::.ctor(System.String id, System.String name, System.String modName, System.Boolean isVanilla, System.String category, System.String equipmentSlot, System.Nullable`1<System.Double> weight=null, System.Nullable`1<System.Int32> value=null, System.Nullable`1<System.Double> condition=null, System.Nullable`1<System.Int32> count=null, System.Nullable`1<System.Int32> registryOrder=null, System.String modId=null, System.Collections.Generic.IEnumerable`1<System.String> tags=null, System.Nullable`1<System.Boolean> wearable=null, System.Collections.Generic.IEnumerable`1<System.Collections.Generic.KeyValuePair`2<System.String,System.Double>> craftingQualities=null)
+instance System.Void InventoryRuleSorter.RuleGroup::.ctor(System.String name, InventoryRuleSorter.DynamicTagCondition condition)
+instance System.Void InventoryRuleSorter.RuleGroup::.ctor(System.String name, System.Collections.Generic.IReadOnlyDictionary`2<InventoryRuleSorter.RuleMatchField,System.Collections.Generic.IReadOnlyList`1<System.String>> match)
+instance System.Void InventoryRuleSorter.SortProfile::.ctor(System.Collections.Generic.IEnumerable`1<InventoryRuleSorter.SortRule> rules, System.Collections.Generic.IEnumerable`1<InventoryRuleSorter.CustomTag> customTags)
+instance System.Void InventoryRuleSorter.SortProfile::.ctor(System.Collections.Generic.IEnumerable`1<InventoryRuleSorter.SortRule> rules)
+instance System.Void InventoryRuleSorter.SortRule::.ctor(InventoryRuleSorter.RuleKind kind, System.Boolean descending, System.Collections.Generic.IEnumerable`1<System.String> orderedValues, System.String displayName)
+instance System.Void InventoryRuleSorter.SortRule::.ctor(InventoryRuleSorter.RuleKind kind, System.Boolean descending=false, System.Collections.Generic.IEnumerable`1<System.String> orderedValues=null)
+instance System.Void InventoryRuleSorter.SortRule::.ctor(System.Collections.Generic.IEnumerable`1<InventoryRuleSorter.RuleGroup> groups, System.Boolean descending=false, System.String displayName=null)
+static InventoryRuleSorter.ItemInfo InventoryRuleSorter.GameItemCatalog::Describe(Item item)
+static InventoryRuleSorter.SortProfile InventoryRuleSorter.InventorySortApi::get_CurrentProfile()
+static InventoryRuleSorter.SortProfile InventoryRuleSorter.InventorySortApi::GetCurrentProfile()
+static InventoryRuleSorter.SortProfile InventoryRuleSorter.InventorySortApi::LoadRuleDirectory(System.String directoryPath)
+static InventoryRuleSorter.SortProfile InventoryRuleSorter.SortProfile::get_Default()
+static InventoryRuleSorter.SortProfile InventoryRuleSorter.SortProfile::get_Empty()
+static InventoryRuleSorter.SortRule InventoryRuleSorter.InventorySortApi::LoadRuleFile(System.String filePath)
+static System.Boolean InventoryRuleSorter.GameItemCatalog::TryGetItem(System.String id, out InventoryRuleSorter.ItemInfo& item)
+static System.Collections.Generic.IComparer`1<InventoryRuleSorter.ItemInfo> InventoryRuleSorter.RuleSorter::CreateComparer(InventoryRuleSorter.SortProfile profile)
+static System.Collections.Generic.IReadOnlyList`1<InventoryRuleSorter.ItemInfo> InventoryRuleSorter.GameItemCatalog::GetItems()
+static System.Collections.Generic.IReadOnlyList`1<InventoryRuleSorter.ItemInfo> InventoryRuleSorter.InventorySortApi::Sort(System.Collections.Generic.IEnumerable`1<InventoryRuleSorter.ItemInfo> items, InventoryRuleSorter.SortProfile profile=null)
+static System.Collections.Generic.IReadOnlyList`1<InventoryRuleSorter.ItemInfo> InventoryRuleSorter.RuleSorter::Sort(System.Collections.Generic.IEnumerable`1<InventoryRuleSorter.ItemInfo> items, InventoryRuleSorter.SortProfile profile)
+static System.Collections.Generic.IReadOnlyList`1<Item> InventoryRuleSorter.GameItemCatalog::Sort(System.Collections.Generic.IEnumerable`1<Item> items, InventoryRuleSorter.SortProfile profile=null)
+static System.Collections.Generic.IReadOnlyList`1<T> InventoryRuleSorter.InventorySortApi::Sort``1(System.Collections.Generic.IEnumerable`1<T> items, System.Func`2<T,InventoryRuleSorter.ItemInfo> projection, InventoryRuleSorter.SortProfile profile=null)
+static System.Collections.Generic.IReadOnlyList`1<T> InventoryRuleSorter.RuleSorter::Sort``1(System.Collections.Generic.IEnumerable`1<T> items, System.Func`2<T,InventoryRuleSorter.ItemInfo> projection, InventoryRuleSorter.SortProfile profile)
+static System.Void InventoryRuleSorter.InventorySortApi::set_CurrentProfile(InventoryRuleSorter.SortProfile value)
+static System.Void InventoryRuleSorter.InventorySortApi::SetCurrentProfile(InventoryRuleSorter.SortProfile profile)
+type InventoryRuleSorter.CustomTag : System.Object
+type InventoryRuleSorter.DynamicTagCondition : System.Object
+type InventoryRuleSorter.GameItemCatalog : System.Object
+type InventoryRuleSorter.InventorySortApi : System.Object
+type InventoryRuleSorter.ItemInfo : System.Object
+type InventoryRuleSorter.RuleGroup : System.Object
+type InventoryRuleSorter.RuleSorter : System.Object
+type InventoryRuleSorter.SortProfile : System.Object
+type InventoryRuleSorter.SortRule : System.Object

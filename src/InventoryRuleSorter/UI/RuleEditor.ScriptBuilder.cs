@@ -12,6 +12,7 @@ internal sealed partial class RuleEditor
     private ScriptView scriptView;
     private bool reviewScript, needsReplacement;
     private string originalScript = string.Empty, initialGenerated = string.Empty, generatedScript = string.Empty;
+    private string scriptToApply = string.Empty;
     private string? builderError;
     private Vector2 reviewScroll;
     private Action<string>? acceptBuilder;
@@ -29,7 +30,7 @@ internal sealed partial class RuleEditor
     private void StartBuilder(ScriptView view, string source, Action<string> accept)
     {
         if (view == ScriptView.Blocks) OpenBlockBuilder(source);
-        else OpenOptionBuilder(source);
+        else OpenOptionBuilder(BlockGraphFile.Executable(source));
         scriptView = view;
         acceptBuilder = accept;
         originalScript = source;
@@ -46,10 +47,11 @@ internal sealed partial class RuleEditor
     private void CloseBuilder()
     {
         CancelScriptPicker();
+        if (scriptView == ScriptView.Blocks) ResetGraphCanvas();
         scriptView = ScriptView.None;
         acceptBuilder = null;
         reviewScript = needsReplacement = false;
-        originalScript = initialGenerated = generatedScript = string.Empty;
+        originalScript = initialGenerated = generatedScript = scriptToApply = string.Empty;
         builderError = null;
     }
 
@@ -57,7 +59,7 @@ internal sealed partial class RuleEditor
     {
         if (ScriptPickerOpen) CancelScriptPicker();
         else if (reviewScript) reviewScript = false;
-        else CloseBuilder();
+        else if (scriptView != ScriptView.Blocks || !BackInGraphCanvas()) CloseBuilder();
         GUI.FocusControl(null);
     }
 
@@ -85,7 +87,13 @@ internal sealed partial class RuleEditor
         EditorTheme.Fill(new Rect(15, 456, Width - 30, 1), theme.Edge);
         string hint = builderError ?? (needsReplacement ? T("Existing source cannot be imported. Applying will replace it.", "无法导入现有源码；应用时将替换原脚本。") : GUI.tooltip);
         if (!string.IsNullOrEmpty(hint)) GUI.Label(new Rect(20, 458, 476, 44), hint, builderError != null || needsReplacement ? theme.Error : theme.FooterHint);
-        if (theme.Click(new Rect(501, 466, 126, 28), reviewScript ? T("Back to editor", "返回编辑") : T("Cancel", "取消"))) { BackInBuilder(); return; }
+        if (theme.Click(new Rect(501, 466, 126, 28), reviewScript ? T("Back to editor", "返回编辑") : T("Cancel", "取消")))
+        {
+            if (reviewScript) reviewScript = false;
+            else CloseBuilder();
+            GUI.FocusControl(null);
+            return;
+        }
         string command = !reviewScript ? T("Preview JavaScript", "预览 JavaScript") : needsReplacement ? T("Replace draft script", "确认替换草稿脚本") : T("Apply to draft", "应用到草稿");
         if (!theme.Click(new Rect(634, 466, 178, 28), command, primary: true)) return;
         if (!reviewScript)
@@ -93,8 +101,11 @@ internal sealed partial class RuleEditor
             try
             {
                 var generated = GenerateBuilderScript();
-                generatedScript = initialGenerated.Length != 0 && generated == initialGenerated ? originalScript : generated;
-                _ = new DynamicTagCondition(generatedScript);
+                bool unchanged = initialGenerated.Length != 0 && generated == initialGenerated &&
+                    (scriptView != ScriptView.Blocks || !BlockGraphChanged);
+                scriptToApply = unchanged ? originalScript : scriptView == ScriptView.Blocks ? BlockGraphLayoutSource(generated) : generated;
+                generatedScript = BlockGraphFile.Executable(scriptToApply);
+                _ = new DynamicTagCondition(scriptToApply);
                 reviewScroll = Vector2.zero;
                 reviewScript = true;
                 builderError = null;
@@ -103,7 +114,7 @@ internal sealed partial class RuleEditor
             GUI.FocusControl(null);
             return;
         }
-        acceptBuilder?.Invoke(generatedScript);
+        acceptBuilder?.Invoke(scriptToApply);
         CloseBuilder();
         GUI.FocusControl(null);
     }

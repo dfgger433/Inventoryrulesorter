@@ -25,9 +25,10 @@ public sealed class DynamicTagCondition
     public DynamicTagCondition(string script)
     {
         Script = script ?? throw new ArgumentNullException(nameof(script));
-        if (script.Length > 16384) throw Failure(Position.From(1, 0), "Script exceeds 16384 UTF-16 characters.");
+        string executable = BlockGraphFile.Executable(script);
+        if (executable.Length > 16384) throw Failure(Position.From(1, 0), "Script exceeds 16384 UTF-16 characters.");
         var compiler = new Compiler();
-        predicate = compiler.Compile(script);
+        predicate = compiler.Compile(executable);
         References = compiler.Tokens.AsReadOnly();
     }
 

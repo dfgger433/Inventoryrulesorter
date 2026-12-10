@@ -97,7 +97,10 @@ internal sealed partial class RuleEditor
             {
                 UpdateTagText(ref tagScript, generated); tagScriptScroll = Vector2.zero;
             });
-            DrawTagTextArea(new Rect(283, 250, 518, 109), ref tagScript, ref tagScriptScroll, "irs-tag-js");
+            string code = BlockGraphFile.Executable(tagScript);
+            string edited = code;
+            DrawTagTextArea(new Rect(283, 250, 518, 109), ref edited, ref tagScriptScroll, "irs-tag-js");
+            if (edited != code) UpdateTagText(ref tagScript, edited);
             GUI.Label(new Rect(283, 367, 150, 28), T("Script examples", "脚本示例"), theme.Body);
             bool tools = theme.Click(new Rect(440, 367, 176, 28), T("Tools", "工具"), tooltip: T("Replace the script with the tools example.", "用工具示例替换当前脚本。"));
             bool materials = theme.Click(new Rect(622, 367, 179, 28), T("Materials", "材料"), tooltip: T("Replace the script with the materials example.", "用材料示例替换当前脚本。"));
