@@ -86,6 +86,24 @@ namespace InventoryRuleSorter
         /// <summary>Gets the item's display name.</summary>
         public string Name { get; }
 
+        /// <summary>Gets the inventory sprite's asset name, or an empty string if unavailable.</summary>
+        public string IconName { get; private set; } = string.Empty;
+
+        /// <summary>Gets the width-to-height ratio of the sprite rect, if available.</summary>
+        public double? IconAspect { get; private set; }
+
+        /// <summary>Creates a snapshot with the supplied sprite metadata and all other metadata preserved.</summary>
+        /// <param name="name">The sprite asset's name, if available.</param>
+        /// <param name="aspect">The width of the sprite rect divided by its height, if available.</param>
+        /// <returns>A snapshot containing the supplied icon metadata.</returns>
+        public ItemInfo WithIcon(string? name, double? aspect)
+        {
+            var copy = (ItemInfo)MemberwiseClone();
+            copy.IconName = name ?? string.Empty;
+            copy.IconAspect = aspect > 0 ? FiniteOrMissing(aspect) : null;
+            return copy;
+        }
+
         /// <summary>Gets the stable source mod identifier.</summary>
         public string ModId { get; }
 
@@ -155,7 +173,7 @@ namespace InventoryRuleSorter
             new ItemInfo(Id, Name, ModName, IsVanilla, Category, EquipmentSlot, Weight, Value, Condition, Count,
                 RegistryOrder, ModId, Tags, Wearable, CraftingQualities, ammoRounds, ammoMaxRounds, ammoType,
                 batteryCharge, batteryMaxCharge, batteryType, liquidTotal, liquidCapacity, liquidContents)
-            { craftingRoles = this.craftingRoles };
+            { craftingRoles = this.craftingRoles, IconName = this.IconName, IconAspect = this.IconAspect };
 
         /// <summary>Gets the item's position in the source registry, if available.</summary>
         public int? RegistryOrder { get; }

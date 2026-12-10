@@ -72,7 +72,7 @@ public static class GameItemCatalog
         global::ItemInfo? info = null;
         Item.GlobalItems?.TryGetValue(id, out info);
         bool registered = ItemRegistry.TryGetCustomInfo(id, out var custom);
-        var snapshot = Describe(id, info ?? custom, registered, condition: item.condition);
+        var snapshot = Describe(id, info ?? custom, registered, condition: item.condition, live: item);
         var ammo = item.GetComponent<AmmoScript>();
         var gun = item.GetComponent<GunScript>();
         var battery = item.GetComponent<BatteryItem>();
@@ -125,7 +125,56 @@ public static class GameItemCatalog
         return Chainloader.PluginInfos.TryGetValue(id, out var plugin) ? plugin.Metadata.Name : id;
     }
 
-    private static ItemInfo Describe(string id, global::ItemInfo? info, bool registered, int? registryOrder = null, double? condition = null)
+    private static readonly Dictionary<string, (global::ItemInfo? Source, bool Registered, bool CheckedPrefab, IconData? Icon)>
+        icons = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Sprite, IconData> spriteData = new();
+
+    private sealed class IconData
+    {
+        internal IconData(Sprite sprite)
+        {
+            Name = sprite.name;
+            var rect = sprite.rect;
+            Aspect = rect.width > 0 && rect.height > 0 ? (double)rect.width / rect.height : null;
+        }
+
+        internal string Name { get; }
+        internal double? Aspect { get; }
+    }
+
+    private static IconData? ReadIcon(string id, global::ItemInfo? info, bool registered, Item? live)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        bool definitionOnly = live == null;
+        if (!icons.TryGetValue(id, out var entry) || !ReferenceEquals(info, entry.Source) || registered != entry.Registered ||
+            (definitionOnly && !entry.CheckedPrefab && entry.Icon == null))
+        {
+            IconData? data = null;
+            try
+            {
+                // Only call TryGetIcon for registered IDs: for other IDs it may create a template.
+                Sprite? icon = registered && ItemRegistry.TryGetIcon(id, out var custom) ? custom : CUCoreLib.Helpers.AssetLoader.GetCachedSprite(id);
+                if (icon == null && definitionOnly)
+                {
+                    var prefab = Resources.Load<GameObject>(id);
+                    if (prefab != null) icon = prefab.GetComponentInChildren<SpriteRenderer>(true)?.sprite;
+                }
+                if (icon != null) data = spriteData.GetValue(icon, sprite => new IconData(sprite));
+            }
+            catch (Exception) { /* An unavailable icon must not interrupt sorting. */ }
+            icons[id] = entry = (info, registered, definitionOnly, data);
+        }
+        if (entry.Icon != null || live == null) return entry.Icon;
+        // Match the game's inventory image; do not turn a bitten fruit or an empty gun into its definition icon.
+        try
+        {
+            var sprite = live.GetComponent<SpriteRenderer>()?.sprite;
+            return sprite == null ? null : spriteData.GetValue(sprite, value => new IconData(value));
+        }
+        catch (Exception) { return null; }
+    }
+
+    private static ItemInfo Describe(string id, global::ItemInfo? info, bool registered, int? registryOrder = null, double? condition = null, Item? live = null)
     {
         bool owned = ItemRegistry.TryGetOwnerModGuid(id, out string owner);
         int? originalIndex = vanillaOrder != null && vanillaOrder.TryGetValue(id, out int index) ? index : null;
@@ -135,11 +184,13 @@ public static class GameItemCatalog
         string? name = locale != null && locale.TryGetValue(id, out string localized) ? localized : info?.fullName;
         var qualities = info?.qualities?.Where(quality => quality != null)
             .Select(quality => new KeyValuePair<string, double>(quality.id, quality.amount));
-        return new ItemInfo(id, name, DisplayModName(modId), isVanilla, info?.category,
+        var snapshot = new ItemInfo(id, name, DisplayModName(modId), isVanilla, info?.category,
             info?.wearSlotId, weight: info?.weight, value: info?.value, condition: condition,
             registryOrder: originalIndex ?? registryOrder, modId: modId, tags: info?.tags?.Split(','),
             wearable: info?.wearable, craftingQualities: qualities)
             .WithCraftingRoles(ReadCraftingRoles(id, info));
+        var icon = ReadIcon(id, info, registered, live);
+        return icon == null ? snapshot : snapshot.WithIcon(icon.Name, icon.Aspect);
     }
 
     private static CraftingRole? ReadCraftingRoles(string id, global::ItemInfo? info)
@@ -164,6 +215,7 @@ public static class GameItemCatalog
 
     private static void CaptureVanilla()
     {
+        icons.Clear();
         if (Item.GlobalItems == null) return;
         vanillaOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (string id in Item.GlobalItems.Keys)
