@@ -366,20 +366,26 @@ internal static class ProfileStore
 
                 if (Directory.Exists(directory))
                 {
-                    // Keep the previous set intact until all new files have been written.
-                    if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
-                    Directory.Move(directory, backup);
+                    try
+                    {
+                        // Keep the previous set intact until all new files have been written.
+                        if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
+                        Directory.Move(directory, backup);
+                        Directory.Move(staging, directory);
+                    }
+                    catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                    {
+                        // A file browser or indexer can hold the directory itself open, which
+                        // blocks a rename while still allowing files inside it to be replaced.
+                        if (!Directory.Exists(directory) && Directory.Exists(backup))
+                        {
+                            try { Directory.Move(backup, directory); }
+                            catch (Exception restore) when (restore is IOException || restore is UnauthorizedAccessException) { }
+                        }
+                        SaveInPlace(directory, staging);
+                    }
                 }
-                try
-                {
-                    Directory.Move(staging, directory);
-                }
-                catch
-                {
-                    if (!Directory.Exists(directory) && Directory.Exists(backup))
-                        Directory.Move(backup, directory);
-                    throw;
-                }
+                else Directory.Move(staging, directory);
             }
             finally
             {
@@ -394,6 +400,37 @@ internal static class ProfileStore
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, name), script);
         return ScriptDirectory + "/" + name;
+    }
+
+    // Fallback for a directory rename blocked by a browser or indexer: replace the known files
+    // in place and remove files that belonged only to the previous profile.
+    private static void SaveInPlace(string directory, string staging)
+    {
+        Directory.CreateDirectory(directory);
+        foreach (string source in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories))
+        {
+            string relative = Path.GetRelativePath(staging, source);
+            string target = Path.Combine(directory, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(source, target, overwrite: true);
+        }
+        RemoveStaleFiles(staging, directory, ".", "*.json");
+        RemoveStaleFiles(staging, directory, TagDirectory, "*.json");
+        RemoveStaleFiles(staging, directory, ScriptDirectory, "*.js");
+    }
+
+    private static void RemoveStaleFiles(string staging, string directory, string subdirectory, string pattern)
+    {
+        string source = Path.Combine(staging, subdirectory);
+        string target = Path.Combine(directory, subdirectory);
+        if (!Directory.Exists(target)) return;
+        var keep = new HashSet<string>(Directory.Exists(source)
+            ? Directory.EnumerateFiles(source, pattern).Select(file => Path.GetFileName(file)!)
+            : Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        foreach (string file in Directory.EnumerateFiles(target, pattern))
+            if (!keep.Contains(Path.GetFileName(file))) File.Delete(file);
+        if (subdirectory != "." && !Directory.EnumerateFileSystemEntries(target).Any())
+            Directory.Delete(target);
     }
 
     private sealed class RuleDocument

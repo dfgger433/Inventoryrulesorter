@@ -9,10 +9,12 @@ namespace InventoryRuleSorter;
 
 internal sealed partial class RuleEditor
 {
-    private static readonly Rect GraphViewport = new(16, 108, 796, 298);
+    private static readonly Rect PaletteViewport = new(16, 79, 124, 323);
+    private static readonly Rect GraphViewport = new(148, 79, 664, 323);
     private const float GraphCardWidth = 152, GraphExpandedWidth = 224, GraphHeaderHeight = 24, GraphPortPitch = 21;
-    private static readonly GraphKind[] RootPalette = { GraphKind.Source, GraphKind.Branch, GraphKind.Text, GraphKind.Regex, GraphKind.Include, GraphKind.Exclude, GraphKind.Module };
-    private static readonly GraphKind[] ModulePalette = { GraphKind.Inlet, GraphKind.Outlet, GraphKind.Branch, GraphKind.Text, GraphKind.Regex, GraphKind.Module };
+    private const float PaletteButtonWidth = 108, PaletteButtonHeight = 26, PalettePitch = 30;
+    private static readonly GraphKind[] RootPalette = { GraphKind.Source, GraphKind.Branch, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.Text, GraphKind.Regex, GraphKind.Include, GraphKind.Exclude, GraphKind.Module };
+    private static readonly GraphKind[] ModulePalette = { GraphKind.Inlet, GraphKind.Outlet, GraphKind.Branch, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.Text, GraphKind.Regex, GraphKind.Module };
     private enum GraphGesture { None, Move, Pan, Wire, Palette }
 
     private BlockGraph blockGraph = null!;
@@ -25,6 +27,7 @@ internal sealed partial class RuleEditor
     private int? graphPort;
     private bool graphOutput;
     private Vector2 graphPan, graphGrabPoint, graphGrabOrigin;
+    private float graphPaletteScroll;
     private GraphGesture graphGesture;
     private GraphKind graphPaletteKind;
     private int graphHotId;
@@ -51,6 +54,7 @@ internal sealed partial class RuleEditor
         graphExpanded.Clear();
         graphUndo.Clear();
         graphPan = Vector2.zero;
+        graphPaletteScroll = 0;
         SelectGraphNode(null);
     }
 
@@ -155,18 +159,29 @@ internal sealed partial class RuleEditor
         int control = GUIUtility.GetControlID("irs-graph-canvas".GetHashCode(), FocusType.Passive);
         HandleGraphInput(Event.current, cursor, control, palette);
         theme.Surface(new Rect(14, 75, 800, 371), "well", theme.Well);
-        for (int i = 0; i < palette.Length; i++)
-        {
-            GraphKind kind = palette[i];
-            GUI.SetNextControlName("irs-graph-add-" + kind);
-            if (theme.Click(GraphPaletteRect(i, palette.Length), GraphKindLabel(kind), selected: graphGesture == GraphGesture.Palette && graphPaletteKind == kind,
-                    tooltip: T("Click to add, or drag onto the canvas.", "点击添加，或拖到画布上。")))
-                AddGraphNode(kind);
-        }
+        DrawGraphPalette(palette);
         GUI.BeginGroup(GraphViewport);
         try { DrawGraphContents(cursor - GraphViewport.position); }
         finally { GUI.EndGroup(); }
         DrawGraphInspector();
+    }
+
+    private void DrawGraphPalette(GraphKind[] palette)
+    {
+        theme.Surface(PaletteViewport, "well", theme.Well);
+        EditorTheme.Fill(new Rect(PaletteViewport.xMax - 1, PaletteViewport.y, 1, PaletteViewport.height), theme.Edge);
+        float maxScroll = Mathf.Max(0, palette.Length * PalettePitch + 8 - PaletteViewport.height);
+        graphPaletteScroll = Mathf.Clamp(graphPaletteScroll, 0, maxScroll);
+        for (int i = 0; i < palette.Length; i++)
+        {
+            GraphKind kind = palette[i];
+            Rect rect = GraphPaletteRect(i);
+            if (rect.yMax < PaletteViewport.y || rect.y > PaletteViewport.yMax) continue;
+            GUI.SetNextControlName("irs-graph-add-" + kind);
+            if (theme.Click(rect, GraphKindLabel(kind), selected: graphGesture == GraphGesture.Palette && graphPaletteKind == kind,
+                    tooltip: T("Click to add, or drag onto the canvas.", "点击添加，或拖到画布上。")))
+                AddGraphNode(kind);
+        }
     }
 
     private static Vector2 GraphPointerPosition()
@@ -182,11 +197,8 @@ internal sealed partial class RuleEditor
         finally { GUI.matrix = matrix; }
     }
 
-    private static Rect GraphPaletteRect(int index, int count)
-    {
-        float pitch = 792f / count;
-        return new Rect(20 + index * pitch, 79, pitch - 4, 25);
-    }
+    private Rect GraphPaletteRect(int index) =>
+        new(20, 83 + index * PalettePitch - graphPaletteScroll, PaletteButtonWidth, PaletteButtonHeight);
 
     private static readonly ScriptPredicate FluidPreset = new ScriptPredicate("matches", "HasLiquid", "true");
     private static bool IsFluidPreset(GraphNode node) => !node.AllItems && node.Predicate != null &&
@@ -275,6 +287,13 @@ internal sealed partial class RuleEditor
             evt.Use();
             return;
         }
+        if (evt.type == EventType.ScrollWheel && PaletteViewport.Contains(cursor))
+        {
+            float maxScroll = Mathf.Max(0, palette.Length * PalettePitch + 8 - PaletteViewport.height);
+            graphPaletteScroll = Mathf.Clamp(graphPaletteScroll - evt.delta.y * 20, 0, maxScroll);
+            evt.Use();
+            return;
+        }
         if (evt.type == EventType.ScrollWheel && GraphViewport.Contains(cursor))
         {
             graphPan -= (evt.shift ? new Vector2(evt.delta.y, 0) : evt.delta) * 18;
@@ -286,7 +305,7 @@ internal sealed partial class RuleEditor
         {
             for (int i = 0; i < palette.Length; i++)
             {
-                if (!GraphPaletteRect(i, palette.Length).Contains(cursor)) continue;
+                if (!PaletteViewport.Contains(cursor) || !GraphPaletteRect(i).Contains(cursor)) continue;
                 graphPaletteKind = palette[i];
                 BeginGraphGesture(GraphGesture.Palette, evt, control, cursor);
                 return;
@@ -384,7 +403,7 @@ internal sealed partial class RuleEditor
             var kind = graphPaletteKind;
             ReleaseGraphGesture();
             if (GraphViewport.Contains(cursor)) AddGraphNode(kind, cursor - GraphViewport.position - graphPan - new Vector2(GraphCardWidth / 2, GraphHeaderHeight / 2));
-            else if (GraphPaletteRect(Array.IndexOf(palette, kind), palette.Length).Contains(cursor)) AddGraphNode(kind);
+            else if (GraphPaletteRect(Array.IndexOf(palette, kind)).Contains(cursor)) AddGraphNode(kind);
         }
         if (released) ReleaseGraphGesture();
         evt.Use();

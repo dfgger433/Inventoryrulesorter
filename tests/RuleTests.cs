@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using InventoryRuleSorter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
@@ -501,6 +502,27 @@ public sealed class RuleTests
             StringAssert.Contains(error.Message, "was not found");
         });
     }
+
+    [TestMethod]
+    public void SaveFallsBackWhenTheRuleDirectoryCannotBeRenamed()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        WithRuleDirectory(directory =>
+        {
+            Directory.CreateDirectory(directory);
+            ProfileStore.Save(directory, new SortProfile(new[] { new SortRule(RuleKind.Category) }));
+            using var handle = CreateFile(directory, 0x80000000, 0x3, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+            Assert.IsFalse(handle.IsInvalid, "Could not open the directory handle for the fallback check.");
+            Assert.ThrowsExactly<IOException>(() => Directory.Move(directory, directory + "-locked"));
+            ProfileStore.Save(directory, new SortProfile(new[] { new SortRule(RuleKind.Name) }));
+            Assert.AreEqual(RuleKind.Name, ProfileStore.Load(directory).Rules.Single().Kind);
+        });
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(
+        string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes,
+        uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
 
     private static void WithRuleDirectory(Action<string> test)
     {
