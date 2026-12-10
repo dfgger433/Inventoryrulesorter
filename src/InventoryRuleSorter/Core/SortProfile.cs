@@ -60,7 +60,10 @@ namespace InventoryRuleSorter
         LiquidCapacity = 17,
 
         /// <summary>Groups containers by liquid qualities, then compares their liquid IDs.</summary>
-        LiquidContents = 18
+        LiquidContents = 18,
+
+        /// <summary>Clusters equal item IDs by first appearance within ties from the preceding rules.</summary>
+        IdCluster = 19
     }
 
     /// <summary>An immutable comparison step in a sorting profile.</summary>
@@ -116,6 +119,8 @@ namespace InventoryRuleSorter
                     if (ranks.TryAdd(key, values.Count)) values.Add(key);
                 }
             }
+            if (kind == RuleKind.IdCluster && values.Count > 0)
+                throw new ArgumentException("IdCluster determines cluster order from the input sequence.", nameof(orderedValues));
             OrderedValues = values.AsReadOnly();
             var groupList = new List<RuleGroup>(groups ?? Array.Empty<RuleGroup>());
             if (kind == RuleKind.Group && (groupList.Count == 0 || groupList.Exists(group => group is null)))
@@ -188,6 +193,7 @@ namespace InventoryRuleSorter
             }
 
             Rules = copy.AsReadOnly();
+            IdClusterStage = copy.FindIndex(rule => rule.Kind == RuleKind.IdCluster);
 
             var tags = new List<CustomTag>();
             foreach (var tag in customTags)
@@ -213,6 +219,8 @@ namespace InventoryRuleSorter
             if (tagName == null) throw new ArgumentNullException(nameof(tagName));
             return matcher.Matches(item, tagName);
         }
+
+        internal int IdClusterStage { get; }
 
         internal bool MatchesGroup(ItemInfo item, RuleGroup group) => matcher.Matches(item, group);
 

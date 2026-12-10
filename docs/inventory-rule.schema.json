@@ -8,7 +8,7 @@
     "$schema": { "type": "string" },
     "name": { "type": "string", "description": "Display label. Defaults to the file stem when blank or omitted." },
     "kind": {
-      "enum": ["Category", "EquipmentSlot", "ModName", "Name", "Id", "Weight", "Value", "Condition", "Count", "RegistryOrder", "Group", "AmmoRounds", "AmmoMaxRounds", "BatteryCharge", "BatteryMaxCharge", "LiquidTotal", "LiquidCapacity", "LiquidContents"]
+      "enum": ["Category", "EquipmentSlot", "ModName", "Name", "Id", "IdCluster", "Weight", "Value", "Condition", "Count", "RegistryOrder", "Group", "AmmoRounds", "AmmoMaxRounds", "BatteryCharge", "BatteryMaxCharge", "LiquidTotal", "LiquidCapacity", "LiquidContents"]
     },
     "descending": { "type": "boolean", "default": false },
     "orderedValues": { "type": "array", "items": { "type": "string" }, "description": "Explicit priorities for text rules." },
@@ -22,7 +22,7 @@
     },
     {
       "if": {
-        "properties": { "kind": { "enum": ["Weight", "Value", "Condition", "Count", "RegistryOrder", "Group", "AmmoRounds", "AmmoMaxRounds", "BatteryCharge", "BatteryMaxCharge", "LiquidTotal", "LiquidCapacity", "LiquidContents"] } },
+        "properties": { "kind": { "enum": ["IdCluster", "Weight", "Value", "Condition", "Count", "RegistryOrder", "Group", "AmmoRounds", "AmmoMaxRounds", "BatteryCharge", "BatteryMaxCharge", "LiquidTotal", "LiquidCapacity", "LiquidContents"] } },
         "required": ["kind"]
       },
       "then": { "properties": { "orderedValues": { "maxItems": 0 } } }

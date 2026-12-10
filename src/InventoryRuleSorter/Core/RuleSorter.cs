@@ -33,17 +33,27 @@ namespace InventoryRuleSorter
             if (projection is null)
                 throw new ArgumentNullException(nameof(projection));
 
-            var comparer = CreateComparer(profile);
-            var sorted = items
-                .Select(item => (Item: item, Info: projection(item)
-                    ?? throw new ArgumentException("Every item must have metadata.", nameof(projection))))
-                .OrderBy(entry => entry.Info, comparer)
-                .Select(entry => entry.Item)
-                .ToArray();
-            return Array.AsReadOnly(sorted);
+            if (profile is null)
+                throw new ArgumentNullException(nameof(profile));
+
+            var entries = items.Select(item => (Item: item, Info: projection(item)
+                ?? throw new ArgumentException("Every item must have metadata.", nameof(projection))));
+            IComparer<ItemInfo> comparer;
+            if (profile.IdClusterStage >= 0)
+            {
+                // Capture the caller's order before any comparisons. Projections may read live game state.
+                var snapshot = entries.ToArray();
+                comparer = CreateComparer(profile, snapshot.Select(entry => entry.Info));
+                entries = snapshot;
+            }
+            else comparer = CreateComparer(profile);
+
+            return Array.AsReadOnly(entries.OrderBy(entry => entry.Info, comparer).Select(entry => entry.Item).ToArray());
         }
 
         /// <summary>Creates a comparer for external use with caller-defined sorting and tie-breakers.</summary>
+        /// <remarks>Without a reference sequence, IdCluster orders clusters by ID. Supply the input order
+        /// to the two-argument overload to reproduce the cluster order used by Sort.</remarks>
         /// <param name="profile">The rules to capture in the comparer.</param>
         /// <returns>A comparer that returns zero for ties and places missing values after known values in either direction.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
@@ -52,10 +62,41 @@ namespace InventoryRuleSorter
             if (profile is null)
                 throw new ArgumentNullException(nameof(profile));
 
-            return Comparer<ItemInfo>.Create((left, right) => Compare(left, right, profile));
+            return Comparer<ItemInfo>.Create((left, right) => Compare(left, right, profile, profile.Rules.Count));
         }
 
-        private static int Compare(ItemInfo? left, ItemInfo? right, SortProfile profile)
+        /// <summary>Creates a comparer with first-seen ID cluster ranks for a particular input order.</summary>
+        /// <param name="profile">The ordered sorting stages.</param>
+        /// <param name="inputOrder">The metadata in its original order. Within each prefix tie, IDs absent
+        /// from this sequence follow the ranked IDs in ID order. Missing IDs always come last.</param>
+        /// <returns>A comparer suitable for a stable sort of the supplied items.</returns>
+        public static IComparer<ItemInfo> CreateComparer(SortProfile profile, IEnumerable<ItemInfo> inputOrder)
+        {
+            if (profile is null) throw new ArgumentNullException(nameof(profile));
+            if (inputOrder is null) throw new ArgumentNullException(nameof(inputOrder));
+            int stage = profile.IdClusterStage;
+            if (stage < 0) return CreateComparer(profile);
+
+            // Items enter the same rank table exactly when all preceding stages compare equal.
+            // Subsequent IdCluster stages only see ties with an already equal ID.
+            var prefix = Comparer<ItemInfo>.Create((a, b) => Compare(a, b, profile, stage));
+            var clusters = new SortedDictionary<ItemInfo, Dictionary<string, int>>(prefix);
+            foreach (ItemInfo item in inputOrder)
+            {
+                if (item == null) throw new ArgumentException("Every item must have metadata.", nameof(inputOrder));
+                if (string.IsNullOrWhiteSpace(item.Id)) continue;
+                if (!clusters.TryGetValue(item, out var ranks))
+                {
+                    ranks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    clusters.Add(item, ranks);
+                }
+                ranks.TryAdd(item.Id, ranks.Count);
+            }
+            return Comparer<ItemInfo>.Create((a, b) => Compare(a, b, profile, profile.Rules.Count, clusters));
+        }
+
+        private static int Compare(ItemInfo? left, ItemInfo? right, SortProfile profile, int stageCount,
+            SortedDictionary<ItemInfo, Dictionary<string, int>>? clusters = null)
         {
             if (ReferenceEquals(left, right))
                 return 0;
@@ -64,9 +105,12 @@ namespace InventoryRuleSorter
             if (right is null)
                 return -1;
 
-            foreach (var rule in profile.Rules)
+            for (int i = 0; i < stageCount; i++)
             {
-                int comparison = CompareRule(left, right, rule, profile);
+                var rule = profile.Rules[i];
+                int comparison = rule.Kind == RuleKind.IdCluster
+                    ? CompareCluster(left, right, rule.Descending, clusters)
+                    : CompareRule(left, right, rule, profile);
                 if (comparison != 0)
                     return comparison;
             }
@@ -99,6 +143,23 @@ namespace InventoryRuleSorter
                 RuleKind.LiquidContents => CompareLiquidContents(left, right, descending),
                 _ => throw new InvalidOperationException("Unknown inventory sort rule kind.")
             };
+        }
+
+        private static int CompareCluster(ItemInfo left, ItemInfo right, bool descending,
+            SortedDictionary<ItemInfo, Dictionary<string, int>>? clusters)
+        {
+            var ids = StringComparer.OrdinalIgnoreCase;
+            if (ids.Equals(left.Id, right.Id)) return 0;
+            bool leftMissing = string.IsNullOrWhiteSpace(left.Id), rightMissing = string.IsNullOrWhiteSpace(right.Id);
+            if (leftMissing || rightMissing) return leftMissing.CompareTo(rightMissing);
+            if (clusters != null && clusters.TryGetValue(left, out var ranks))
+            {
+                int leftRank = ranks.TryGetValue(left.Id, out int a) ? a : int.MaxValue;
+                int rightRank = ranks.TryGetValue(right.Id, out int b) ? b : int.MaxValue;
+                int order = CompareRank(leftRank, rightRank, descending);
+                if (order != 0) return order;
+            }
+            return descending ? ids.Compare(right.Id, left.Id) : ids.Compare(left.Id, right.Id);
         }
 
         private static int CompareLiquidContents(ItemInfo left, ItemInfo right, bool descending)

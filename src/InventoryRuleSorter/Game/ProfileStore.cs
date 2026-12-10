@@ -274,7 +274,7 @@ internal static class ProfileStore
             return new SortRule(groups.Select(group => ParseGroup(group, directory)), rule.Descending, name);
         }
         if (rule.Groups != null) throw new InvalidDataException("The groups field requires kind Group.");
-        if (rule.OrderedValues is { Length: > 0 } && kind is RuleKind.Weight or RuleKind.Value or RuleKind.Condition or RuleKind.Count or RuleKind.RegistryOrder or
+        if (rule.OrderedValues is { Length: > 0 } && kind is RuleKind.IdCluster or RuleKind.Weight or RuleKind.Value or RuleKind.Condition or RuleKind.Count or RuleKind.RegistryOrder or
             RuleKind.AmmoRounds or RuleKind.AmmoMaxRounds or RuleKind.BatteryCharge or RuleKind.BatteryMaxCharge or RuleKind.LiquidTotal or RuleKind.LiquidCapacity or RuleKind.LiquidContents)
             throw new InvalidDataException($"Rule '{kind}' does not accept orderedValues.");
         return new SortRule(kind, rule.Descending, rule.OrderedValues, name);

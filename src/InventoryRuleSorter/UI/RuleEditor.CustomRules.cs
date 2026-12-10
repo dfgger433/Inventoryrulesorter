@@ -169,6 +169,16 @@ internal sealed partial class RuleEditor
             CommitCustomRuleDraft();
             GUI.FocusControl(null);
         }
+        bool hasRule = tagRuleSource != null || !string.IsNullOrWhiteSpace(tagRuleName) ||
+            draftTagGroups.Count > 0 || !string.IsNullOrWhiteSpace(ruleScript);
+        if (theme.Click(new Rect(25, 369, 206, 28), T("Sorting stages…", "排序阶段…"), enabled: hasRule,
+            tooltip: T("Apply this rule to the draft and arrange the rules that follow it.", "将本条规则应用到草稿，并调整排在它后面的规则。")))
+        {
+            if (!CommitCustomRuleDraft() || tagRuleSource == null) return;
+            SelectRule(rules.IndexOf(tagRuleSource));
+            ruleScroll.y = selection * RowHeight;
+            ShowPage(Page.Priority);
+        }
     }
 
     private void DrawRuleScript()
@@ -209,7 +219,7 @@ internal sealed partial class RuleEditor
             GUI.FocusControl(null);
         }
         var editable = rules.Where(IsEditableCustomRule).ToArray();
-        var view = new Rect(23, 120, 210, 233);
+        var view = new Rect(23, 120, 210, 200);
         tagRuleListScroll = BeginTagRows(view, tagRuleListScroll, editable.Length);
         if (editable.Length == 0)
             GUI.Label(new Rect(3, 0, 183, 56), T("No tag or script rules yet.", "还没有启用的标签或脚本规则。"), theme.Hint);
@@ -226,7 +236,7 @@ internal sealed partial class RuleEditor
             }
         }
         GUI.EndScrollView();
-        GUI.Label(new Rect(25, 355, 205, 43), tagRuleSource == null
+        GUI.Label(new Rect(25, 321, 205, 43), tagRuleSource == null
             ? T("New rules take first priority.", "新规则会放在启用规则的首位。")
             : scriptRuleMode ? T("Script rule · matches first", "脚本规则 · 命中优先")
             : tagRuleSource.Descending ? T("Matched groups sort in reverse.", "当前为降序，命中组逆序排列。")

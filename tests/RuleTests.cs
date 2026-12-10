@@ -95,6 +95,33 @@ public sealed class RuleTests
     }
 
     [TestMethod]
+    public void IdClusterStagesKeepTheirOrderAndDirectionsAcrossJsonRoundTrip()
+    {
+        WithRuleDirectory(directory =>
+        {
+            var profile = new SortProfile(new[] {
+                new SortRule(RuleKind.IdCluster, descending: true), new SortRule(RuleKind.Name),
+                new SortRule(RuleKind.IdCluster),
+            });
+            var zincZ = new ItemInfo("zinc", "Z", null, true, null, null);
+            var apple = new ItemInfo("apple", "M", null, true, null, null);
+            var zincA = new ItemInfo("ZINC", "A", null, true, null, null);
+            var input = new[] { zincZ, apple, zincA };
+
+            ProfileStore.Save(directory, profile);
+            var loaded = InventorySortApi.LoadRuleDirectory(directory);
+
+            var files = Directory.GetFiles(directory, "*.json").OrderBy(path => path, StringComparer.Ordinal);
+            CollectionAssert.AreEqual(new[] { "IdCluster", "Name", "IdCluster" },
+                files.Select(path => (string?)JObject.Parse(File.ReadAllText(path))["kind"]).ToArray());
+            CollectionAssert.AreEqual(new[] { RuleKind.IdCluster, RuleKind.Name, RuleKind.IdCluster },
+                loaded.Rules.Select(rule => rule.Kind).ToArray());
+            CollectionAssert.AreEqual(new[] { true, false, false }, loaded.Rules.Select(rule => rule.Descending).ToArray());
+            CollectionAssert.AreEqual(new[] { apple, zincA, zincZ }, InventorySortApi.Sort(input, loaded).ToArray());
+        });
+    }
+
+    [TestMethod]
     public void ExternalRulesUseJsonNameThenFilenameAndSurviveSave()
     {
         WithRuleDirectory(directory =>

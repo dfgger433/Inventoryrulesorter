@@ -168,7 +168,11 @@ internal sealed partial class RuleEditor : IDisposable
     private void DrawPageTab(Page target, float x, string label)
     {
         if (!theme.Click(new Rect(x, 22, 146, 30), label, selected: page == target) || page == target) return;
-        if (!CommitCurrentPage()) return;
+        if (CommitCurrentPage()) ShowPage(target);
+    }
+
+    private void ShowPage(Page target)
+    {
         GUI.FocusControl(null);
         error = null;
         page = target;
@@ -281,7 +285,9 @@ internal sealed partial class RuleEditor : IDisposable
         }
         if (!catalog.TryGetValue(rule.Kind, out List<Choice>? all))
         {
-            GUI.Label(new Rect(411, 152, 385, 44), RuleDescription(rule.Kind), theme.Hint);
+            var description = new GUIContent(RuleDescription(rule.Kind));
+            float height = Mathf.Max(44f, theme.Hint.CalcHeight(description, 385));
+            GUI.Label(new Rect(411, 152, 385, height), description, theme.Hint);
             return;
         }
 
@@ -403,6 +409,7 @@ internal sealed partial class RuleEditor : IDisposable
         RuleKind.ModName => T("Source mod", "来源模组"),
         RuleKind.Name => T("Display name", "显示名称"),
         RuleKind.Id => T("Item ID", "物品 ID"),
+        RuleKind.IdCluster => T("Group by item ID", "按物品 ID 聚拢"),
         RuleKind.Weight => T("Weight", "重量"),
         RuleKind.Value => T("Value", "价值"),
         RuleKind.Condition => T("Condition", "状态"),
@@ -421,6 +428,10 @@ internal sealed partial class RuleEditor : IDisposable
 
     private string RuleDescription(RuleKind kind) => kind switch
     {
+        RuleKind.IdCluster => T(
+            "Within ties, group items with the same ID in order of first appearance, ignoring case. " +
+            "Descending reverses the groups. Empty IDs come last. Later rules sort within each group.",
+            "前面规则打平时，将相同 ID 的物品排在一起，忽略大小写。各组按 ID 首次出现的顺序排列，降序时反转，空 ID 始终排在末尾。后续规则只排组内物品。"),
         RuleKind.Condition => T("Compares current condition where the inventory provides it.", "当库存提供当前状态时，按该状态排序。"),
         RuleKind.Count => T("Compares quantities where the inventory provides them.", "当库存提供数量时，按数量排序。"),
         RuleKind.LiquidContents => T("Groups liquids by crafting quality, then by liquid ID.", "先按液体制作性质归类，再按液体 ID 排序。"),
