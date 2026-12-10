@@ -34,7 +34,7 @@ public sealed class RuleGraphV1
         Source = 10,
         /// <summary>Passes data input 0 only for items matching the bound condition.</summary>
         Condition = 11,
-        /// <summary>Routes data input 0 to outputs 0 and 1 according to the bound condition.</summary>
+        /// <summary>Routes data input 0 to outputs 0 and 1 according to the bound condition and an optional data group at input 1.</summary>
         Branch = 12,
         /// <summary>Supplies static item IDs, one per line, on data output 0. Text inputs read the raw text.</summary>
         Text = 13,

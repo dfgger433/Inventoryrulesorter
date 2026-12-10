@@ -33,6 +33,8 @@ internal sealed class GraphNode
     private static readonly IReadOnlyList<GraphPort> TextPort = Array.AsReadOnly(new[] { new GraphPort(0, "Text", GraphSignal.Text) });
     private static readonly IReadOnlyList<GraphPort> RegexInputs = Array.AsReadOnly(new[]
         { new GraphPort(0, "Content", GraphSignal.Data), new GraphPort(1, "Pattern", GraphSignal.Text), new GraphPort(2, "Scope", GraphSignal.Data) });
+    private static readonly IReadOnlyList<GraphPort> BranchInputs = Array.AsReadOnly(new[]
+        { new GraphPort(0, "Data", GraphSignal.Data), new GraphPort(1, "Group", GraphSignal.Data) });
     private static readonly IReadOnlyList<GraphPort> Operands = Array.AsReadOnly(new[]
         { new GraphPort(0, "A", GraphSignal.Condition), new GraphPort(1, "B", GraphSignal.Condition) });
     private static readonly IReadOnlyList<GraphPort> IfInputs = Array.AsReadOnly(new[]
@@ -89,7 +91,8 @@ internal sealed class GraphNode
 
     internal IReadOnlyList<GraphPort> Inputs => Kind switch
     {
-        GraphKind.Include or GraphKind.Exclude or GraphKind.Branch or GraphKind.Condition => Data,
+        GraphKind.Include or GraphKind.Exclude or GraphKind.Condition => Data,
+        GraphKind.Branch => BranchInputs,
         GraphKind.Regex => RegexInputs,
         GraphKind.If => IfInputs,
         GraphKind.And or GraphKind.Or => Operands,

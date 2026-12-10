@@ -154,6 +154,23 @@ public sealed class RuleGraphApiTests
         Assert.IsTrue(textProfile.HasCustomTag(ore, "Ore"));
         Assert.IsFalse(textProfile.HasCustomTag(metalItem, "Ore"));
 
+        // A second data input can carry a text/static group; membership selects the branch.
+        var membership = new RuleGraphV1();
+        int memberSource = membership.AddSource();
+        membership.BindCurrentItem(memberSource);
+        int memberBranch = membership.Add(Block.Branch);
+        int memberIds = membership.AddText("ore");
+        int memberYes = membership.Add(Block.Include);
+        int memberNo = membership.Add(Block.Exclude);
+        membership.Connect(memberSource, 0, memberBranch, 0);
+        membership.Connect(memberIds, 0, memberBranch, 1);
+        membership.Connect(memberBranch, 0, memberYes, 0);
+        membership.Connect(memberBranch, 1, memberNo, 0);
+        var memberTag = new CustomTag("Listed", Array.Empty<string>(), membership.BuildCondition());
+        var memberProfile = new SortProfile(Array.Empty<SortRule>(), new[] { memberTag });
+        Assert.IsTrue(memberProfile.HasCustomTag(ore, "Listed"));
+        Assert.IsFalse(memberProfile.HasCustomTag(metalItem, "Listed"));
+
         // Scope input 2 is optional; when wired it further restricts the match.
         var scope = new RuleGraphV1();
         int scopedIds = scope.AddText("ore\nmetal");

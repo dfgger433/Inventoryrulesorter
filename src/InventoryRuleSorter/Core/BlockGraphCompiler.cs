@@ -90,7 +90,7 @@ internal static class BlockGraphCompiler
                 GraphKind.False => new Term("false"),
                 GraphKind.Source => node.AllItems ? new Term("true") : BoundPredicate(node),
                 GraphKind.Condition => Term.And(Input(node, 0), BoundPredicate(node)),
-                GraphKind.Branch => Term.And(Input(node, 0), port == 0 ? BoundPredicate(node) : Term.Not(BoundPredicate(node))),
+                GraphKind.Branch => BranchOutput(node, port),
                 GraphKind.Text => new TextLiteral(node.Text ?? throw new ArgumentException($"Bind text on Text #{node.Id}.")),
                 GraphKind.Regex => RegexOutput(node),
                 GraphKind.Predicate => new Term(node.Predicate?.ToScript() ??
@@ -118,6 +118,19 @@ internal static class BlockGraphCompiler
             predicate = new Term(node.Predicate.ToScript());
             predicates.Add(node.Id, predicate);
             return predicate;
+        }
+
+        // A branch splits its data on the selected predicate, an optional data-group input, or
+        // both combined. The false output is the exact complement, so every item takes one path.
+        private Term BranchOutput(GraphNode node, int port)
+        {
+            Term data = Input(node, 0);
+            Term? condition = node.Predicate != null ? BoundPredicate(node) : null;
+            if (HasInput(node.Id, 1))
+                condition = condition == null ? Input(node, 1) : Term.And(condition, Input(node, 1));
+            if (condition == null)
+                throw new ArgumentException($"Select a predicate or connect the group input on Branch #{node.Id}.");
+            return Term.And(data, port == 0 ? condition : Term.Not(condition));
         }
 
         private Term RegexOutput(GraphNode node)

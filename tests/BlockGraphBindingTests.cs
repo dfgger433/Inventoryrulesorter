@@ -35,7 +35,7 @@ public sealed class BlockGraphBindingTests
         }
         Check(GraphKind.Source, Array.Empty<GraphSignal>(), data);
         Check(GraphKind.Condition, new[] { data }, data);
-        Check(GraphKind.Branch, new[] { data }, data, data);
+        Check(GraphKind.Branch, new[] { data, data }, data, data);
         Check(GraphKind.Regex, new[] { data, text, data }, data);
         Check(GraphKind.Text, Array.Empty<GraphSignal>(), data);
         Assert.AreEqual(0, graph.Edges.Count);
@@ -83,6 +83,33 @@ public sealed class BlockGraphBindingTests
         Assert.IsFalse(compiled.Evaluate(key => key == "tag:metal"));
         Assert.IsFalse(compiled.Evaluate(key => key == "tag:stock"));
         Assert.IsTrue(compiled.Evaluate(_ => true));
+    }
+
+    [TestMethod]
+    public void BranchGroupInputSplitsMembershipAndCombinesWithAPredicate()
+    {
+        var graph = new BlockGraph();
+        var source = Add(graph, GraphKind.Source);
+        source.AllItems = true;
+        var ids = Add(graph, GraphKind.Text);
+        ids.Text = "ore";
+        var branch = Add(graph, GraphKind.Branch);
+        var include = Add(graph, GraphKind.Include);
+        var exclude = Add(graph, GraphKind.Exclude);
+        Wire(source, branch);
+        Wire(ids, branch, input: 1);
+        Wire(branch, include);
+        Wire(branch, exclude, output: 1);
+        Assert.AreEqual("return textIds(\"ore\");", Compile(graph).Script);
+
+        branch.Predicate = new ScriptPredicate("tag", "metal");
+        var combined = Compile(graph);
+        bool Matches(bool metal, bool listed) => combined.Evaluate(key =>
+            key == "tag:metal" ? metal : key.StartsWith("textIds:") && listed);
+        Assert.IsTrue(Matches(true, true));
+        Assert.IsFalse(Matches(true, false));
+        Assert.IsFalse(Matches(false, true));
+        Assert.IsFalse(Matches(false, false));
     }
 
     [TestMethod]
