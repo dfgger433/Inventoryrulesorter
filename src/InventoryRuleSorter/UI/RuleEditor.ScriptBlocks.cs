@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace InventoryRuleSorter;
@@ -213,7 +214,7 @@ internal sealed partial class RuleEditor
     private Rect GraphCard(GraphNode node)
     {
         bool expanded = graphExpanded.Contains(node.Id);
-        float details = expanded ? GraphMenuHeight(node) : HasGraphBinding(node.Kind) || node.Kind == GraphKind.Text ? 20 : 0;
+        float details = expanded ? GraphMenuHeight(node) : HasGraphBinding(node.Kind) || node.Kind is GraphKind.Text or GraphKind.Module ? 20 : 0;
         return new Rect(node.X, node.Y, GraphWidth(node), GraphPortsHeight(node) + details + 5);
     }
 
@@ -572,7 +573,7 @@ internal sealed partial class RuleEditor
             EditorTheme.Fill(new Rect(card.x + 2, content.y, card.width - 4, 1), theme.Edge);
             DrawGraphMenu(node, content);
         }
-        else if (HasGraphBinding(node.Kind) || node.Kind == GraphKind.Text) DrawGraphSummary(content, GraphBindingLabel(node));
+        else if (HasGraphBinding(node.Kind) || node.Kind is GraphKind.Text or GraphKind.Module) DrawGraphSummary(content, GraphBindingLabel(node));
 
         void DrawSide(bool output, IReadOnlyList<GraphPort> ports, int otherCount)
         {
@@ -621,6 +622,7 @@ internal sealed partial class RuleEditor
 
     private string GraphBindingLabel(GraphNode node)
     {
+        if (node.Kind == GraphKind.Module) return ModuleSignature(node);
         if (node.Kind == GraphKind.Text) return string.IsNullOrEmpty(node.Text) ? T("No text bound", "尚未填写文本") : T("Text", "文本") + " · " + node.Text!.Length;
         if (node.Kind == GraphKind.Source)
         {
@@ -638,6 +640,13 @@ internal sealed partial class RuleEditor
         }
         if (node.Predicate != null) return DescribeScriptPredicate(node.Predicate);
         return T("No condition selected", "尚未选择条件");
+    }
+
+    private string ModuleSignature(GraphNode node)
+    {
+        string inputs = string.Join(", ", node.Inputs.Select(port => port.Name));
+        string outputs = string.Join(", ", node.Outputs.Select(port => port.Name));
+        return GraphTitle(node) + "(" + inputs + ") → " + outputs;
     }
 
     private void DrawGraphMenu(GraphNode node, Rect area)
@@ -709,9 +718,7 @@ internal sealed partial class RuleEditor
         }
         else if (node.Kind == GraphKind.Module)
         {
-            DrawGraphSummary(summary, node.Inputs.Count + node.Outputs.Count == 0
-                ? T("No ports. Add them inside.", "暂无端口，可在模块内添加。")
-                : T("Ports are defined inside the module.", "可在模块内编辑端口。"));
+            DrawGraphSummary(summary, ModuleSignature(node));
             if (GraphCardButton(node, "open", new Rect(x, y + 22, w, 24), T("Edit body ›", "编辑内部 ›"))) OpenGraphModule(node);
         }
         else if (node.Kind == GraphKind.Regex)
@@ -778,7 +785,7 @@ internal sealed partial class RuleEditor
         GraphKind.Predicate => T("Test", "判定"), GraphKind.True => T("True", "真"), GraphKind.False => T("False", "假"),
         GraphKind.And => T("AND", "且"), GraphKind.Or => T("OR", "或"), GraphKind.Not => T("NOT", "非"), GraphKind.Branch or GraphKind.If => T("IF", "如果"),
         GraphKind.Condition => T("Condition", "条件"), GraphKind.Text => T("Text", "文本"), GraphKind.Regex => T("Regex", "正则"),
-        GraphKind.Inlet => T("Inlet", "输入接口"), GraphKind.Outlet => T("Outlet", "输出接口"), _ => T("Module", "空模块")
+        GraphKind.Inlet => T("Inlet", "输入接口"), GraphKind.Outlet => T("Outlet", "输出接口"), _ => T("Module", "模块")
     };
 
     private void DrawGraphInspector()

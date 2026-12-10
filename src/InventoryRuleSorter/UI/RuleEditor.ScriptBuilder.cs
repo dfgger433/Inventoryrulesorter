@@ -8,8 +8,7 @@ namespace InventoryRuleSorter;
 
 internal sealed partial class RuleEditor
 {
-    private enum ScriptView { None, Blocks, Options }
-    private ScriptView scriptView;
+    private bool blockBuilderOpen;
     private bool reviewScript, needsReplacement;
     private string originalScript = string.Empty, initialGenerated = string.Empty, generatedScript = string.Empty;
     private string scriptToApply = string.Empty;
@@ -20,35 +19,30 @@ internal sealed partial class RuleEditor
 
     private void DrawBuilderButtons(Rect area, string source, Action<string> accept)
     {
-        float w = (area.width - 6) / 2;
-        if (theme.Click(new Rect(area.x, area.y, w, area.height), T("Blocks", "图形编程")))
-            StartBuilder(ScriptView.Blocks, source, accept);
-        if (theme.Click(new Rect(area.x + w + 6, area.y, w, area.height), T("Options", "选项编程")))
-            StartBuilder(ScriptView.Options, source, accept);
+        if (theme.Click(area, T("Blocks", "图形编程")))
+            StartBuilder(source, accept);
     }
 
-    private void StartBuilder(ScriptView view, string source, Action<string> accept)
+    private void StartBuilder(string source, Action<string> accept)
     {
-        if (view == ScriptView.Blocks) OpenBlockBuilder(source);
-        else OpenOptionBuilder(BlockGraphFile.Executable(source));
-        scriptView = view;
+        OpenBlockBuilder(source);
+        blockBuilderOpen = true;
         acceptBuilder = accept;
         originalScript = source;
-        bool imported = view == ScriptView.Blocks ? BlockBuilderImported : OptionBuilderImported;
-        needsReplacement = !string.IsNullOrWhiteSpace(source) && !imported;
-        initialGenerated = imported ? GenerateBuilderScript() : string.Empty;
+        needsReplacement = !string.IsNullOrWhiteSpace(source) && !BlockBuilderImported;
+        initialGenerated = BlockBuilderImported ? BuildBlockScript() : string.Empty;
         builderError = null;
         reviewScript = false;
         GUI.FocusControl(null);
     }
 
-    private string GenerateBuilderScript() => scriptView == ScriptView.Blocks ? BuildBlockScript() : BuildOptionScript();
+    private string GenerateBuilderScript() => BuildBlockScript();
 
     private void CloseBuilder()
     {
         CancelScriptPicker();
-        if (scriptView == ScriptView.Blocks) ResetGraphCanvas();
-        scriptView = ScriptView.None;
+        ResetGraphCanvas();
+        blockBuilderOpen = false;
         acceptBuilder = null;
         reviewScript = needsReplacement = false;
         originalScript = initialGenerated = generatedScript = scriptToApply = string.Empty;
@@ -59,14 +53,13 @@ internal sealed partial class RuleEditor
     {
         if (ScriptPickerOpen) CancelScriptPicker();
         else if (reviewScript) reviewScript = false;
-        else if (scriptView != ScriptView.Blocks || !BackInGraphCanvas()) CloseBuilder();
+        else if (!BackInGraphCanvas()) CloseBuilder();
         GUI.FocusControl(null);
     }
 
     private void DrawScriptBuilder()
     {
-        string title = scriptView == ScriptView.Blocks ? T("Block editor", "图形编程") : T("Option editor", "选项编程");
-        GUI.Label(new Rect(60, 17, 710, 31), title, theme.Title);
+        GUI.Label(new Rect(60, 17, 710, 31), T("Block editor", "图形编程"), theme.Title);
         GUI.Label(new Rect(60, 43, 740, 18), page == Page.CustomRules ? T("Custom rule / JavaScript", "自定义规则 / JavaScript") : T("Custom tag / JavaScript", "自定义标签 / JavaScript"), theme.HeaderHint);
         if (ScriptPickerOpen) { DrawScriptPicker(); return; }
 
@@ -81,8 +74,7 @@ internal sealed partial class RuleEditor
             GUI.Label(area, generatedScript, theme.TextArea);
             GUI.EndScrollView();
         }
-        else if (scriptView == ScriptView.Blocks) DrawBlockBuilder();
-        else DrawOptionBuilder();
+        else DrawBlockBuilder();
 
         EditorTheme.Fill(new Rect(15, 456, Width - 30, 1), theme.Edge);
         string hint = builderError ?? (needsReplacement ? T("Existing source cannot be imported. Applying will replace it.", "无法导入现有源码；应用时将替换原脚本。") : GUI.tooltip);
@@ -101,9 +93,8 @@ internal sealed partial class RuleEditor
             try
             {
                 var generated = GenerateBuilderScript();
-                bool unchanged = initialGenerated.Length != 0 && generated == initialGenerated &&
-                    (scriptView != ScriptView.Blocks || !BlockGraphChanged);
-                scriptToApply = unchanged ? originalScript : scriptView == ScriptView.Blocks ? BlockGraphLayoutSource(generated) : generated;
+                bool unchanged = initialGenerated.Length != 0 && generated == initialGenerated && !BlockGraphChanged;
+                scriptToApply = unchanged ? originalScript : BlockGraphLayoutSource(generated);
                 generatedScript = BlockGraphFile.Executable(scriptToApply);
                 _ = new DynamicTagCondition(scriptToApply);
                 reviewScroll = Vector2.zero;
