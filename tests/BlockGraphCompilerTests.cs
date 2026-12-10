@@ -179,9 +179,10 @@ public sealed class BlockGraphCompilerTests
         Sink(graph, GraphKind.Include, input);
         var a = Add(graph, GraphKind.Not);
         var b = Add(graph, GraphKind.Not);
+        var regex = Add(graph, GraphKind.Regex);
         graph.Connect(a.Id, 0, b.Id, 0);
         foreach (var badEdge in new[] { new GraphEdge(b.Id, 0, a.Id, 0), new GraphEdge(999, 0, a.Id, 0),
-            new GraphEdge(input.Id, 0, a.Id, 0), new GraphEdge(b.Id, 25, a.Id, 0) })
+            new GraphEdge(input.Id, 0, regex.Id, 1), new GraphEdge(b.Id, 25, a.Id, 0) })
         {
             graph.Edges.Add(badEdge);
             Assert.ThrowsExactly<ArgumentException>(() => BlockGraphCompiler.Build(graph));

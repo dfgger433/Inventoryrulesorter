@@ -238,13 +238,12 @@ internal sealed class BlockGraph
         var input = FindPort(target.Inputs, edge.Input);
         if (!input.HasValue) return $"{target.Name} has no input with ID {edge.Input}.";
         if (output.Value.Signal == input.Value.Signal) return null;
-        // Text stays literal only across text boundaries. A text block is data first, but its
-        // literal value may also feed a regex pattern or a text module port.
-        if (output.Value.Signal == GraphSignal.Text && input.Value.Signal == GraphSignal.Data) return null;
-        if (source.Kind == GraphKind.Text && input.Value.Signal == GraphSignal.Text) return null;
-        // The IF condition input accepts both a data group and a condition from legacy blocks:
-        // both are per-item boolean tests in the compiled script.
-        if (target.Kind == GraphKind.Branch && edge.Input == 1) return null;
+        // Text stays literal only on text ports. A text output is data first, so the compiler
+        // converts it to a static ID group when it reaches a data or condition input.
+        if (input.Value.Signal == GraphSignal.Text)
+            return output.Value.Signal == GraphSignal.Text || source.Kind == GraphKind.Text ? null
+                : $"Cannot connect a {output.Value.Signal} output to a {input.Value.Signal} input.";
+        if (output.Value.Signal is GraphSignal.Data or GraphSignal.Condition or GraphSignal.Text) return null;
         return $"Cannot connect a {output.Value.Signal} output to a {input.Value.Signal} input.";
     }
 

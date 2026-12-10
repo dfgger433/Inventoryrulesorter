@@ -69,6 +69,7 @@ public sealed class BlockGraphModelTests
         var third = Add(GraphKind.Or);
         var data = Add(GraphKind.Input);
         var include = Add(GraphKind.Include);
+        var regex = Add(GraphKind.Regex);
         graph.Connect(source.Id, 0, first.Id, 0);
         graph.Connect(source.Id, 0, first.Id, 1);
         graph.Connect(first.Id, 0, second.Id, 0);
@@ -81,7 +82,7 @@ public sealed class BlockGraphModelTests
             Assert.ThrowsExactly<ArgumentException>(() => graph.Connect(from, output, to, input));
             CollectionAssert.AreEqual(original, graph.Edges);
         }
-        Reject(data.Id, 0, first.Id, 0);
+        Reject(data.Id, 0, regex.Id, 1);
         Reject(third.Id, 0, first.Id, 0);
         Reject(first.Id, 0, first.Id, 0);
         Reject(include.Id, 0, first.Id, 0);
@@ -140,7 +141,7 @@ public sealed class BlockGraphModelTests
         Assert.AreEqual(GraphSignal.Condition, module.Inputs[1].Signal);
         Assert.AreEqual(3, root.Edges.Count);
         Assert.AreEqual(1, body.Edges.Count);
-        Assert.IsFalse(root.CanConnect(source.Id, 0, module.Id, first.Id));
+        Assert.IsTrue(root.CanConnect(source.Id, 0, module.Id, first.Id));
         secondOut.Signal = GraphSignal.Condition;
         Assert.AreEqual(2, root.Edges.Count);
         Assert.AreEqual(0, body.Edges.Count);

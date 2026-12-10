@@ -217,7 +217,7 @@ public sealed class RuleGraphApiTests
         Assert.ThrowsExactly<ArgumentException>(() => body.BuildScript());
         int input = graph.Add(Block.Input);
         int branch = graph.Add(Block.If);
-        Assert.ThrowsExactly<ArgumentException>(() => graph.Connect(input, 0, branch, 1));
+        Assert.ThrowsExactly<ArgumentException>(() => graph.Connect(input, 0, branch, 9));
         // A blank canvas is a valid matches-nothing rule, but a wired terminal whose condition
         // input is still empty is an authoring error.
         Assert.IsFalse(new DynamicTagCondition(graph.BuildScript()).Evaluate(_ => true));

@@ -66,7 +66,7 @@ internal static class BlockGraphCompiler
         internal Term Input(GraphNode node, int port)
         {
             var value = ConnectedValue(node, port);
-            if (value is TextLiteral text && node.Inputs.First(p => p.Id == port).Signal == GraphSignal.Data)
+            if (value is TextLiteral text && node.Inputs.First(p => p.Id == port).Signal != GraphSignal.Text)
                 return text.AsItems();
             return value;
         }

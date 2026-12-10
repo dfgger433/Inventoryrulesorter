@@ -13,8 +13,8 @@ internal sealed partial class RuleEditor
     private static readonly Rect GraphViewport = new(148, 79, 664, 323);
     private const float GraphCardWidth = 152, GraphExpandedWidth = 224, GraphHeaderHeight = 24, GraphPortPitch = 21;
     private const float PaletteButtonWidth = 108, PaletteButtonHeight = 26, PalettePitch = 30;
-    private static readonly GraphKind[] RootPalette = { GraphKind.Source, GraphKind.Branch, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.Text, GraphKind.Regex, GraphKind.Include, GraphKind.Exclude, GraphKind.Module };
-    private static readonly GraphKind[] ModulePalette = { GraphKind.Inlet, GraphKind.Outlet, GraphKind.Branch, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.Text, GraphKind.Regex, GraphKind.Module };
+    private static readonly GraphKind[] RootPalette = { GraphKind.Source, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.Text, GraphKind.Regex, GraphKind.Include, GraphKind.Exclude, GraphKind.Module };
+    private static readonly GraphKind[] ModulePalette = { GraphKind.Inlet, GraphKind.Outlet, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.Text, GraphKind.Regex, GraphKind.Module };
     private enum GraphGesture { None, Move, Pan, Wire, Palette }
 
     private BlockGraph blockGraph = null!;
