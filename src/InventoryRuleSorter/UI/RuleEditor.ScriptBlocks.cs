@@ -200,7 +200,7 @@ internal sealed partial class RuleEditor
     {
         GraphKind.Source => 81,
         GraphKind.Text => 114,
-        GraphKind.Branch => 73,
+        GraphKind.Branch => 101,
         GraphKind.Condition or GraphKind.Predicate or GraphKind.Module => 53,
         GraphKind.Regex => 60,
         _ => 23
@@ -602,11 +602,33 @@ internal sealed partial class RuleEditor
 
     private void DrawGraphSummary(Rect rect, string text) => GUI.Label(rect, new GUIContent(text, text), graphLeftLabel!);
 
+    private void LogicButton(GraphNode node, BranchMode mode, string action, Rect rect, string label)
+    {
+        string tooltip = mode switch
+        {
+            BranchMode.Or => T("Condition or group.", "满足判断条件或属于数据组。"),
+            BranchMode.Not => T("Condition without the group; with only one side, it inverts.", "满足判断条件且不属于数据组；只有一侧输入时取反。"),
+            _ => T("Condition and group.", "满足判断条件且属于数据组。"),
+        };
+        if (GraphCardButton(node, action, rect, label, selected: node.Logic == mode, tooltip: tooltip) && node.Logic != mode)
+            EditGraph(() => node.Logic = mode);
+    }
+
+    private string BranchModeLabel(BranchMode mode) => mode switch
+    {
+        BranchMode.Or => T("OR", "或"), BranchMode.Not => T("NOT", "非"), _ => T("AND", "与")
+    };
+
     private string GraphBindingLabel(GraphNode node)
     {
         if (node.Kind == GraphKind.Text) return string.IsNullOrEmpty(node.Text) ? T("No text bound", "尚未填写文本") : T("Text", "文本") + " · " + node.Text!.Length;
         if (node.Kind == GraphKind.Source && node.AllItems) return T("All items", "全部物品");
-        if (node.Kind == GraphKind.Branch && node.Predicate == null && BranchGroupConnected(node)) return T("Group membership", "按数据组判定");
+        if (node.Kind == GraphKind.Branch)
+        {
+            string body = node.Predicate != null ? DescribeScriptPredicate(node.Predicate)
+                : BranchGroupConnected(node) ? T("Group", "数据组") : T("No condition selected", "尚未选择条件");
+            return body + " · " + BranchModeLabel(node.Logic);
+        }
         if (node.Predicate != null) return DescribeScriptPredicate(node.Predicate);
         return node.Kind == GraphKind.Source ? T("No data bound", "尚未绑定数据") : T("No condition selected", "尚未选择条件");
     }
@@ -636,6 +658,11 @@ internal sealed partial class RuleEditor
                     ? T("Group connected", "数据组已连接")
                     : T("Connect text or data as group", "数据组：接文本或数据"));
                 y += 20;
+                float third = (w - 8) / 3;
+                LogicButton(node, BranchMode.And, "logic-and", new Rect(x, y, third, 24), T("AND", "与"));
+                LogicButton(node, BranchMode.Or, "logic-or", new Rect(x + third + 4, y, third, 24), T("OR", "或"));
+                LogicButton(node, BranchMode.Not, "logic-not", new Rect(x + (third + 4) * 2, y, third, 24), T("NOT", "非"));
+                y += 28;
             }
             string choose = node.Kind == GraphKind.Source ? T("Choose subset…", "选择数据子集…") : T("Choose condition…", "选择判断条件…");
             if (GraphCardButton(node, "choose", new Rect(x, y, w - 62, 24), choose))
@@ -719,7 +746,7 @@ internal sealed partial class RuleEditor
         };
         if (node.Kind == GraphKind.Text) return T("Static item IDs. Can also feed text inputs such as a regex pattern.", "静态物品 ID 数据，也可接入正则表达式等文本输入。");
         if (node.Kind == GraphKind.Branch && !output && index == 1)
-            return T("Text/static group or data. Items in the group take True; the rest take False.", "接文本/静态组或数据：属于该组的物品走真分支，其余走假分支。");
+            return T("Text/static group or data, combined with the condition by the selected AND/OR/NOT mode.", "接文本/静态组或数据，与卡内条件按所选的 AND/OR/NOT 组合。");
         if (!output && port.Signal == GraphSignal.Data) return T("Accepts data or text", "接受数据或文本");
         if (output && port.Signal == GraphSignal.Text) return T("Connect to text or data inputs", "可接文本或数据输入");
         return GraphPortLabel(node, output, index, port) + " · " + GraphSignalLabel(port.Signal);

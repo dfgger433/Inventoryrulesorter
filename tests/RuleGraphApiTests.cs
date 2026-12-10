@@ -171,6 +171,12 @@ public sealed class RuleGraphApiTests
         Assert.IsTrue(memberProfile.HasCustomTag(ore, "Listed"));
         Assert.IsFalse(memberProfile.HasCustomTag(metalItem, "Listed"));
 
+        membership.SetBranchLogic(memberBranch, RuleGraphV1.BranchLogic.Not);
+        var inverseTag = new CustomTag("NotListed", Array.Empty<string>(), membership.BuildCondition());
+        var inverseProfile = new SortProfile(Array.Empty<SortRule>(), new[] { inverseTag });
+        Assert.IsFalse(inverseProfile.HasCustomTag(ore, "NotListed"));
+        Assert.IsTrue(inverseProfile.HasCustomTag(metalItem, "NotListed"));
+
         // Scope input 2 is optional; when wired it further restricts the match.
         var scope = new RuleGraphV1();
         int scopedIds = scope.AddText("ore\nmetal");
@@ -218,6 +224,9 @@ public sealed class RuleGraphApiTests
         int include = graph.Add(Block.Include);
         graph.Connect(branch, 0, include, 0);
         Assert.ThrowsExactly<ArgumentException>(() => graph.BuildScript());
+        Assert.ThrowsExactly<ArgumentException>(() => graph.SetBranchLogic(include, RuleGraphV1.BranchLogic.Or));
+        int modeBranch = graph.Add(Block.Branch);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => graph.SetBranchLogic(modeBranch, (RuleGraphV1.BranchLogic)100));
     }
 
     // The normal test project links the Core sources. Packaging sets the environment variable so
@@ -263,12 +272,14 @@ public sealed class RuleGraphApiTests
             "Int32 AddRegex(Single x=0, Single y=0)",
             "Void BindCurrentItem(Int32 node)",
             "Void BindPredicate(Int32 node, String function, String first=\"\", String second=\"\")",
+            "Void SetBranchLogic(Int32 node, RuleGraphV1.BranchLogic logic)",
             "Void Connect(Int32 from, Int32 output, Int32 to, Int32 input)",
             "String BuildScript()", "DynamicTagCondition BuildCondition()",
             "SortRule BuildRule(String groupName, String displayName=null, Boolean descending=False)");
         RequireEnum(graph, "Block", "Input=1", "Include=2", "Exclude=3", "If=4", "True=5", "False=6", "And=7", "Or=8", "Not=9",
             "Source=10", "Condition=11", "Branch=12", "Text=13", "Regex=14");
         RequireEnum(graph, "Signal", "Data=1", "Condition=2", "Text=3");
+        RequireEnum(graph, "BranchLogic", "And=1", "Or=2", "Not=3");
     }
 
     private static void RequireEnum(Type owner, string name, params string[] baseline)

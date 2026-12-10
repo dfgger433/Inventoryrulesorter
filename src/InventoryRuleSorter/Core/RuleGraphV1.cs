@@ -53,6 +53,17 @@ public sealed class RuleGraphV1
         Text = 3,
     }
 
+    /// <summary>How an IF block combines its in-card condition with the data-group input.</summary>
+    public enum BranchLogic
+    {
+        /// <summary>Pass items that satisfy both the condition and the data group.</summary>
+        And = 1,
+        /// <summary>Pass items that satisfy either the condition or the data group.</summary>
+        Or = 2,
+        /// <summary>Pass items that satisfy the condition but are not in the data group.</summary>
+        Not = 3,
+    }
+
     private readonly BlockGraph graph;
 
     /// <summary>Creates an empty root graph.</summary>
@@ -200,6 +211,23 @@ public sealed class RuleGraphV1
         node.Name = name;
         node.Signal = portType;
         return node.Id;
+    }
+
+    /// <summary>Selects how an IF block combines its in-card condition with the data-group input.</summary>
+    /// <param name="node">A node created with <see cref="Block.Branch"/> in this graph.</param>
+    /// <param name="logic">The combination mode. The default is <see cref="BranchLogic.And"/>.</param>
+    public void SetBranchLogic(int node, BranchLogic logic)
+    {
+        var target = Find(node);
+        if (target.Kind != GraphKind.Branch)
+            throw new ArgumentException("Only an IF (Branch) block has a logic mode.", nameof(node));
+        target.Logic = logic switch
+        {
+            BranchLogic.And => BranchMode.And,
+            BranchLogic.Or => BranchMode.Or,
+            BranchLogic.Not => BranchMode.Not,
+            _ => throw new ArgumentOutOfRangeException(nameof(logic)),
+        };
     }
 
     /// <summary>Connects matching ports in this graph. A valid connection replaces the input’s previous wire.</summary>

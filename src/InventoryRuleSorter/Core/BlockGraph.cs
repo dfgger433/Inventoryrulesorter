@@ -7,6 +7,7 @@ namespace InventoryRuleSorter;
 
 internal enum GraphKind { Input, Include, Exclude, If, Predicate, True, False, And, Or, Not, Module, Inlet, Outlet, Source, Condition, Branch, Text, Regex }
 internal enum GraphSignal { Data, Condition, Text }
+internal enum BranchMode { And, Or, Not }
 
 internal readonly struct GraphPort
 {
@@ -64,6 +65,7 @@ internal sealed class GraphNode
     internal float Y { get => y; set => y = Coordinate(value); }
     internal string Name { get => name; set => name = value ?? throw new ArgumentNullException(nameof(value)); }
     internal ScriptPredicate? Predicate { get; set; }
+    internal BranchMode Logic { get; set; } = BranchMode.And;
     internal bool AllItems { get; set; }
     internal string? Text { get; set; }
     internal BlockGraph? Body { get; }

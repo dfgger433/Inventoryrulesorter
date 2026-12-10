@@ -113,6 +113,44 @@ public sealed class BlockGraphBindingTests
     }
 
     [TestMethod]
+    public void BranchLogicChoosesHowThePredicateAndGroupCombine()
+    {
+        var graph = new BlockGraph();
+        var source = Add(graph, GraphKind.Source);
+        source.AllItems = true;
+        var ids = Add(graph, GraphKind.Text);
+        ids.Text = "ore";
+        var branch = Add(graph, GraphKind.Branch);
+        branch.Predicate = new ScriptPredicate("tag", "metal");
+        var include = Add(graph, GraphKind.Include);
+        var exclude = Add(graph, GraphKind.Exclude);
+        Wire(source, branch);
+        Wire(ids, branch, input: 1);
+        Wire(branch, include);
+        Wire(branch, exclude, output: 1);
+        bool Matches(bool metal, bool listed) => Compile(graph).Evaluate(key =>
+            key == "tag:metal" ? metal : key.StartsWith("textIds:") && listed);
+
+        Assert.IsTrue(Matches(true, true));
+        Assert.IsFalse(Matches(true, false));
+        Assert.IsFalse(Matches(false, true));
+
+        branch.Logic = BranchMode.Or;
+        Assert.IsTrue(Matches(true, false));
+        Assert.IsTrue(Matches(false, true));
+        Assert.IsFalse(Matches(false, false));
+
+        branch.Logic = BranchMode.Not;
+        Assert.IsTrue(Matches(true, false));
+        Assert.IsFalse(Matches(false, false));
+        Assert.IsFalse(Matches(true, true));
+
+        branch.Predicate = null;
+        Assert.IsTrue(Matches(false, false));
+        Assert.IsFalse(Matches(false, true));
+    }
+
+    [TestMethod]
     public void ConnectedRoutesRequireBindingsAndUnconnectedDraftsDoNot()
     {
         var graph = new BlockGraph();

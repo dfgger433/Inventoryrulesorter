@@ -50,6 +50,7 @@ internal static class BlockGraphFile
             if (node.IsBoundary) record["signal"] = node.Signal.ToString();
             if (node.AllItems) record["allItems"] = true;
             if (node.Text != null) record["text"] = node.Text;
+            if (node.Kind == GraphKind.Branch && node.Logic != BranchMode.And) record["logic"] = node.Logic.ToString();
             if (node.Predicate is ScriptPredicate test) record["test"] = new JArray(test.Function, test.First, test.Second);
             if (node.Body is BlockGraph body) record["body"] = Encode(body);
             nodes.Add(record);
@@ -118,6 +119,11 @@ internal static class BlockGraphFile
             {
                 if (kind != GraphKind.Text) throw InvalidLayout();
                 node.Text = Text(literal);
+            }
+            if (record["logic"] is JToken logic)
+            {
+                if (kind != GraphKind.Branch) throw InvalidLayout();
+                node.Logic = EnumValue<BranchMode>(logic);
             }
             if (record["test"] is JToken test)
             {

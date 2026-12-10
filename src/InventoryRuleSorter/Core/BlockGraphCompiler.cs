@@ -120,16 +120,25 @@ internal static class BlockGraphCompiler
             return predicate;
         }
 
-        // A branch splits its data on the selected predicate, an optional data-group input, or
-        // both combined. The false output is the exact complement, so every item takes one path.
+        // A branch combines the selected predicate with an optional data-group input. The mode
+        // is explicit; with a single operand AND and OR are the same, while NOT inverts it.
         private Term BranchOutput(GraphNode node, int port)
         {
             Term data = Input(node, 0);
-            Term? condition = node.Predicate != null ? BoundPredicate(node) : null;
-            if (HasInput(node.Id, 1))
-                condition = condition == null ? Input(node, 1) : Term.And(condition, Input(node, 1));
-            if (condition == null)
-                throw new ArgumentException($"Select a predicate or connect the group input on Branch #{node.Id}.");
+            Term? predicate = node.Predicate != null ? BoundPredicate(node) : null;
+            Term? group = HasInput(node.Id, 1) ? Input(node, 1) : null;
+            Term condition = (predicate, group) switch
+            {
+                (null, null) => throw new ArgumentException($"Select a predicate, connect the group input or both on Branch #{node.Id}."),
+                (Term only, null) => node.Logic == BranchMode.Not ? Term.Not(only) : only,
+                (null, Term only) => node.Logic == BranchMode.Not ? Term.Not(only) : only,
+                (Term left, Term right) => node.Logic switch
+                {
+                    BranchMode.Or => Term.Union(left, right),
+                    BranchMode.Not => Term.And(left, Term.Not(right)),
+                    _ => Term.And(left, right),
+                },
+            };
             return Term.And(data, port == 0 ? condition : Term.Not(condition));
         }
 

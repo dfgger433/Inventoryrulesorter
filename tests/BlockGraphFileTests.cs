@@ -49,6 +49,29 @@ public sealed class BlockGraphFileTests
     }
 
     [TestMethod]
+    public void BranchLogicSurvivesTheLayoutRoundTrip()
+    {
+        var graph = new BlockGraph();
+        var source = graph.Add(GraphKind.Source, 10, 10);
+        source.AllItems = true;
+        var ids = graph.Add(GraphKind.Text, 10, 130);
+        ids.Text = "ore";
+        var branch = graph.Add(GraphKind.Branch, 240, 10);
+        branch.Logic = BranchMode.Not;
+        var include = graph.Add(GraphKind.Include, 460, 10);
+        graph.Connect(source.Id, 0, branch.Id, 0);
+        graph.Connect(ids.Id, 0, branch.Id, 1);
+        graph.Connect(branch.Id, 0, include.Id, 0);
+
+        string saved = BlockGraphFile.Pack(graph, BlockGraphCompiler.Build(graph));
+        Assert.IsTrue(BlockGraphFile.TryOpen(saved, out var copy));
+        Assert.AreEqual(BranchMode.Not, copy.Find(branch.Id)!.Logic);
+        Assert.IsFalse(new DynamicTagCondition(saved).Evaluate(_ => true));
+        Assert.IsTrue(new DynamicTagCondition(saved).Evaluate(_ => false));
+        Assert.IsFalse(new DynamicTagCondition(saved).Evaluate(key => key.StartsWith("textIds:")));
+    }
+
+    [TestMethod]
     public void EditedCodeAndDamagedLayoutCannotSilentlyReinstateAnOlderGraph()
     {
         var graph = BlockGraphFile.Starter();
