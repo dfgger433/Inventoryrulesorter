@@ -93,7 +93,11 @@ internal sealed partial class RuleEditor
         if (editingTagScript)
         {
             GUI.Label(new Rect(283, 184, 518, 34), T("For unlisted items, return true to include them. Leave blank for IDs only.", "物品不在静态列表中时，脚本返回 true 即匹配。留空表示仅匹配静态 ID。"), theme.Hint);
-            DrawTagTextArea(new Rect(283, 219, 518, 140), ref tagScript, ref tagScriptScroll, "irs-tag-js");
+            DrawBuilderButtons(new Rect(283, 219, 518, 26), tagScript, generated =>
+            {
+                UpdateTagText(ref tagScript, generated); tagScriptScroll = Vector2.zero;
+            });
+            DrawTagTextArea(new Rect(283, 250, 518, 109), ref tagScript, ref tagScriptScroll, "irs-tag-js");
             GUI.Label(new Rect(283, 367, 150, 28), T("Script examples", "脚本示例"), theme.Body);
             bool tools = theme.Click(new Rect(440, 367, 176, 28), T("Tools", "工具"), tooltip: T("Replace the script with the tools example.", "用工具示例替换当前脚本。"));
             bool materials = theme.Click(new Rect(622, 367, 179, 28), T("Materials", "材料"), tooltip: T("Replace the script with the materials example.", "用材料示例替换当前脚本。"));

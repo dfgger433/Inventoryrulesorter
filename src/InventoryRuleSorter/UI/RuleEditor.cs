@@ -59,6 +59,7 @@ internal sealed partial class RuleEditor : IDisposable
 
     internal void Close()
     {
+        CloseBuilder();
         if (previousImeMode.HasValue) Input.imeCompositionMode = previousImeMode.Value;
         previousImeMode = null;
         IsOpen = false;
@@ -70,7 +71,8 @@ internal sealed partial class RuleEditor : IDisposable
         var slots = new Dictionary<string, Choice>(KeyComparer);
         var mods = new Dictionary<string, Choice>(KeyComparer);
         var knownTags = new SortedSet<string>(KeyComparer);
-        foreach (ItemInfo item in items)
+        scriptCatalog = items.ToArray();
+        foreach (ItemInfo item in scriptCatalog)
         {
             knownTags.UnionWith(item.Tags);
             AddChoice(categories, item.Category, item.Category);
@@ -91,7 +93,8 @@ internal sealed partial class RuleEditor : IDisposable
         Event evt = Event.current;
         if (evt.type == EventType.KeyDown && evt.keyCode == KeyCode.Escape && string.IsNullOrEmpty(Input.compositionString))
         {
-            if (page == Page.Priority && showRules) showRules = false;
+            if (scriptView != ScriptView.None) BackInBuilder();
+            else if (page == Page.Priority && showRules) showRules = false;
             else Close();
             evt.Use();
             return;
@@ -134,6 +137,7 @@ internal sealed partial class RuleEditor : IDisposable
         theme.Surface(new Rect(0, 0, Width, Height), "panel", theme.Panel);
         theme.Surface(new Rect(12, 12, Width - 24, 52), "header", theme.Header);
         theme.Surface(new Rect(22, 22, 28, 28), "sortIcon", theme.Accent);
+        if (scriptView != ScriptView.None) { DrawScriptBuilder(); return; }
         GUI.Label(new Rect(60, 20, 238, 36), T("Inventory sorting", "库存排序"), theme.Title);
         DrawPageTab(Page.Priority, 305, T("Rule priority", "规则优先级"));
         DrawPageTab(Page.CustomTags, 457, T("Custom tags", "自定义标签"));

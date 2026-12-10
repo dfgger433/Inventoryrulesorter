@@ -174,7 +174,11 @@ internal sealed partial class RuleEditor
     private void DrawRuleScript()
     {
         string group = tagRuleSource?.Groups[0].Name ?? NewScriptGroupName;
-        GUI.Label(new Rect(264, 131, 537, 26), new GUIContent(T("Match group: ", "命中分组：") + group, group), theme.Heading);
+        DrawBuilderButtons(new Rect(548, 130, 253, 28), ruleScript, generated =>
+        {
+            if (ruleScript != generated) { ruleScript = generated; ruleScriptScroll = Vector2.zero; MarkTagRuleChanged(); }
+        });
+        GUI.Label(new Rect(264, 131, 278, 26), new GUIContent(T("Match group: ", "命中分组：") + group, group), theme.Heading);
         GUI.Label(new Rect(264, 160, 537, 31), T("Items returning true come first. The next rule breaks ties.", "返回 true 的物品优先排列。同组内由下一条规则比较。"), theme.Hint);
         var view = new Rect(264, 195, 537, 197);
         float width = view.width - 20;
