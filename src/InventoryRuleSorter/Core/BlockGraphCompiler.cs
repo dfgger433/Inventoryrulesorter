@@ -112,7 +112,7 @@ internal static class BlockGraphCompiler
             if (predicates.TryGetValue(node.Id, out var predicate)) return predicate;
             if (node.Predicate == null)
             {
-                if (node.Kind == GraphKind.Source) throw new ArgumentException($"Select the current item or a source predicate on Source #{node.Id}.");
+                if (node.Kind == GraphKind.Source) throw new ArgumentException($"Bind all items, fluids or a source predicate on Source #{node.Id}.");
                 throw new ArgumentException($"Select a predicate on {node.Kind} #{node.Id}.");
             }
             predicate = new Term(node.Predicate.ToScript());

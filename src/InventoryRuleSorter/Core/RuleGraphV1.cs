@@ -30,7 +30,7 @@ public sealed class RuleGraphV1
         Or = 8,
         /// <summary>Negates condition input 0 on output 0.</summary>
         Not = 9,
-        /// <summary>Supplies the current item, or a bound subset, on data output 0 in the root graph.</summary>
+        /// <summary>Supplies all items, or a bound subset, on data output 0 in the root graph.</summary>
         Source = 10,
         /// <summary>Passes data input 0 only for items matching the bound condition.</summary>
         Condition = 11,
@@ -109,13 +109,13 @@ public sealed class RuleGraphV1
     /// <returns>The new node ID in this graph.</returns>
     public int AddRegex(float x = 0, float y = 0) => Add(Block.Regex, x, y);
 
-    /// <summary>Binds a source to the current item, passing every item it receives.</summary>
+    /// <summary>Binds a source to all items, passing every item it receives.</summary>
     /// <param name="node">A node created by <see cref="AddSource"/> in this graph.</param>
     public void BindCurrentItem(int node)
     {
         var target = Find(node);
         if (target.Kind != GraphKind.Source)
-            throw new ArgumentException("Only a source block can bind the current item.", nameof(node));
+            throw new ArgumentException("Only a source block can bind all items.", nameof(node));
         target.AllItems = true;
         target.Predicate = null;
     }

@@ -97,7 +97,7 @@ public sealed class RuleGraphApiTests
     [TestMethod]
     public void SourceConditionBranchTextAndRegexCompose()
     {
-        // An unbound source is a draft; binding the current item accepts every item.
+        // An unbound source is a draft; binding all items accepts every item.
         var all = new RuleGraphV1();
         int any = all.AddSource();
         all.BindCurrentItem(any);

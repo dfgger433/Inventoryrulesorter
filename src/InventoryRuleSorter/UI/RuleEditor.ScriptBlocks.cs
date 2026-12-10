@@ -187,6 +187,11 @@ internal sealed partial class RuleEditor
         return new Rect(20 + index * pitch, 79, pitch - 4, 25);
     }
 
+    private static readonly ScriptPredicate FluidPreset = new ScriptPredicate("matches", "HasLiquid", "true");
+    private static bool IsFluidPreset(GraphNode node) => !node.AllItems && node.Predicate != null &&
+        node.Predicate.Function == FluidPreset.Function && node.Predicate.First == FluidPreset.First &&
+        node.Predicate.Second == FluidPreset.Second;
+
     private static bool HasGraphBinding(GraphKind kind) => kind is GraphKind.Source or GraphKind.Condition or GraphKind.Branch or GraphKind.Predicate;
 
     private static float GraphMenuHeight(GraphNode node) => node.Kind switch
@@ -597,7 +602,7 @@ internal sealed partial class RuleEditor
     private string GraphBindingLabel(GraphNode node)
     {
         if (node.Kind == GraphKind.Text) return string.IsNullOrEmpty(node.Text) ? T("No text bound", "尚未填写文本") : T("Text", "文本") + " · " + node.Text!.Length;
-        if (node.Kind == GraphKind.Source && node.AllItems) return T("Current item", "当前物品");
+        if (node.Kind == GraphKind.Source && node.AllItems) return T("All items", "全部物品");
         if (node.Predicate != null) return DescribeScriptPredicate(node.Predicate);
         return node.Kind == GraphKind.Source ? T("No data bound", "尚未绑定数据") : T("No condition selected", "尚未选择条件");
     }
@@ -612,8 +617,13 @@ internal sealed partial class RuleEditor
             y += 22;
             if (node.Kind == GraphKind.Source)
             {
-                if (GraphCardButton(node, "current", new Rect(x, y, w, 24), T("Current item", "当前物品"), selected: node.AllItems) && !node.AllItems)
+                float half = (w - 4) / 2;
+                if (GraphCardButton(node, "all", new Rect(x, y, half, 24), T("All items", "全部物品"),
+                        selected: node.AllItems, tooltip: T("Every item passes this input without a filter.", "不筛选，全部物品都从该输入通过。")) && !node.AllItems)
                     EditGraph(() => { node.AllItems = true; node.Predicate = null; });
+                if (GraphCardButton(node, "fluids", new Rect(x + half + 4, y, half, 24), T("Fluids", "流体"),
+                        selected: IsFluidPreset(node), tooltip: T("Items that currently contain liquid.", "当前装有液体的物品。")) && !IsFluidPreset(node))
+                    EditGraph(() => { node.AllItems = false; node.Predicate = FluidPreset; });
                 y += 28;
             }
             string choose = node.Kind == GraphKind.Source ? T("Choose subset…", "选择数据子集…") : T("Choose condition…", "选择判断条件…");
