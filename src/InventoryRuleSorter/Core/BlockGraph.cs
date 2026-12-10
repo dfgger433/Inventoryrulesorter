@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 namespace InventoryRuleSorter;
 
-internal enum GraphKind { Input, Include, Exclude, If, Predicate, True, False, And, Or, Not, Module, Inlet, Outlet, Source, Condition, Branch, Text, Regex }
+internal enum GraphKind { Input, Include, Exclude, If, Predicate, True, False, And, Or, Not, Module, Inlet, Outlet, Source, Condition, Branch, Text, Regex, Equal, NotEqual, Ternary }
 internal enum GraphSignal { Data, Condition, Text }
 internal enum BranchMode { And, Or, Not }
 internal enum InputPreset { None, AllItems, Fluids, Everything }
@@ -37,6 +37,8 @@ internal sealed class GraphNode
         { new GraphPort(0, "Content", GraphSignal.Data), new GraphPort(1, "Pattern", GraphSignal.Text), new GraphPort(2, "Scope", GraphSignal.Data) });
     private static readonly IReadOnlyList<GraphPort> BranchInputs = Array.AsReadOnly(new[]
         { new GraphPort(0, "Data", GraphSignal.Data), new GraphPort(1, "Group", GraphSignal.Data) });
+    private static readonly IReadOnlyList<GraphPort> TernaryInputs = Array.AsReadOnly(new[]
+        { new GraphPort(0, "Test", GraphSignal.Condition), new GraphPort(1, "Then", GraphSignal.Condition), new GraphPort(2, "Else", GraphSignal.Condition) });
     private static readonly IReadOnlyList<GraphPort> Operands = Array.AsReadOnly(new[]
         { new GraphPort(0, "A", GraphSignal.Condition), new GraphPort(1, "B", GraphSignal.Condition) });
     private static readonly IReadOnlyList<GraphPort> IfInputs = Array.AsReadOnly(new[]
@@ -98,8 +100,9 @@ internal sealed class GraphNode
         GraphKind.Include or GraphKind.Exclude or GraphKind.Condition => Data,
         GraphKind.Branch => BranchInputs,
         GraphKind.Regex => RegexInputs,
+        GraphKind.Ternary => TernaryInputs,
         GraphKind.If => IfInputs,
-        GraphKind.And or GraphKind.Or => Operands,
+        GraphKind.And or GraphKind.Or or GraphKind.Equal or GraphKind.NotEqual => Operands,
         GraphKind.Not => Condition,
         GraphKind.Outlet => BoundaryPort,
         GraphKind.Module => Body!.Project(GraphKind.Inlet),
@@ -110,7 +113,8 @@ internal sealed class GraphNode
     {
         GraphKind.Input or GraphKind.Source or GraphKind.Condition or GraphKind.Regex or GraphKind.Text => Data,
         GraphKind.If or GraphKind.Branch => Branches,
-        GraphKind.Predicate or GraphKind.True or GraphKind.False or GraphKind.And or GraphKind.Or or GraphKind.Not => Condition,
+        GraphKind.Predicate or GraphKind.True or GraphKind.False or GraphKind.And or GraphKind.Or or GraphKind.Not or
+            GraphKind.Equal or GraphKind.NotEqual or GraphKind.Ternary => Condition,
         GraphKind.Inlet => BoundaryPort,
         GraphKind.Module => Body!.Project(GraphKind.Outlet),
         _ => Empty,
@@ -178,7 +182,7 @@ internal sealed class BlockGraph
 
     private void CheckKind(GraphKind kind)
     {
-        if (kind < GraphKind.Input || kind > GraphKind.Regex) throw new ArgumentException("Unknown node kind.");
+        if (kind < GraphKind.Input || kind > GraphKind.Ternary) throw new ArgumentException("Unknown node kind.");
         if (!IsModule && kind is GraphKind.Inlet or GraphKind.Outlet) throw new ArgumentException("Inlets and outlets belong inside a module.");
         if (IsModule && kind is GraphKind.Input or GraphKind.Source or GraphKind.Include or GraphKind.Exclude)
             throw new ArgumentException($"{kind} belongs in the top-level graph.");

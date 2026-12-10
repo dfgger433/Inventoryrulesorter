@@ -151,6 +151,56 @@ public sealed class BlockGraphBindingTests
     }
 
     [TestMethod]
+    public void EqualityAndConditionalBlocksUseJavaScriptOperators()
+    {
+        GraphNode Predicate(BlockGraph graph, string tag)
+        {
+            var node = graph.Add(GraphKind.Predicate, 0, 0);
+            node.Predicate = new ScriptPredicate("tag", tag);
+            return node;
+        }
+
+        var equalityGraph = new BlockGraph();
+        var left = Predicate(equalityGraph, "left");
+        var right = Predicate(equalityGraph, "right");
+        var equal = equalityGraph.Add(GraphKind.Equal, 0, 0);
+        Wire(left, equal, 0);
+        Wire(right, equal, 0, 1);
+        Wire(equal, equalityGraph.Add(GraphKind.Include, 0, 0));
+        var equality = Compile(equalityGraph);
+        Assert.AreEqual("return (tag(\"left\") === tag(\"right\"));", equality.Script);
+        Assert.IsTrue(equality.Evaluate(_ => true));
+        Assert.IsTrue(equality.Evaluate(_ => false));
+        Assert.IsFalse(equality.Evaluate(key => key == "tag:left"));
+
+        var inequalityGraph = new BlockGraph();
+        var inequalityLeft = Predicate(inequalityGraph, "left");
+        var inequalityRight = Predicate(inequalityGraph, "right");
+        var notEqual = inequalityGraph.Add(GraphKind.NotEqual, 0, 0);
+        Wire(inequalityLeft, notEqual, 0);
+        Wire(inequalityRight, notEqual, 0, 1);
+        Wire(notEqual, inequalityGraph.Add(GraphKind.Include, 0, 0));
+        var inequality = Compile(inequalityGraph);
+        Assert.AreEqual("return (tag(\"left\") !== tag(\"right\"));", inequality.Script);
+        Assert.IsFalse(inequality.Evaluate(_ => true));
+        Assert.IsTrue(inequality.Evaluate(key => key == "tag:left"));
+
+        var ternaryGraph = new BlockGraph();
+        var test = Predicate(ternaryGraph, "test");
+        var yes = Predicate(ternaryGraph, "yes");
+        var no = Predicate(ternaryGraph, "no");
+        var ternary = ternaryGraph.Add(GraphKind.Ternary, 0, 0);
+        Wire(test, ternary, 0, 0);
+        Wire(yes, ternary, 0, 1);
+        Wire(no, ternary, 0, 2);
+        Wire(ternary, ternaryGraph.Add(GraphKind.Include, 0, 0));
+        var conditional = Compile(ternaryGraph);
+        Assert.AreEqual("return (tag(\"test\") ? tag(\"yes\") : tag(\"no\"));", conditional.Script);
+        Assert.IsTrue(conditional.Evaluate(key => key == "tag:test" ? true : key == "tag:yes"));
+        Assert.IsTrue(conditional.Evaluate(key => key == "tag:test" ? false : key == "tag:no"));
+    }
+
+    [TestMethod]
     public void ConnectedRoutesRequireBindingsAndUnconnectedDraftsDoNot()
     {
         var graph = new BlockGraph();

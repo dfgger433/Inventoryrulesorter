@@ -115,9 +115,11 @@ DynamicTagCondition condition = ids.BuildCondition(); // textIds("machete\n  kni
 | `Block.If`（旧版） | `0` 数据，`1` 条件 | `0` 条件为真时的数据，`1` 条件为假时的数据 |
 | `Block.Text` / `AddText(...)` | 无 | `0` 数据：每行一个静态物品 ID；也可接入正则的文本口，保留原文 |
 | `Block.Regex` / `AddRegex(...)` | `0` 待筛内容（数据或文本），`1` 正则文本，`2` 可选范围数据 | `0` 匹配内容（数据） |
-| `AddPredicate(...)` / `Block.True` / `Block.False`（旧版） | 无 | `0` 条件 |
+| `AddPredicate(...)` / `Block.True` / `Block.False` | 无 | `0` 条件 |
 | `Block.And` / `Block.Or`（逻辑门） | `0` 条件，`1` 条件 | `0` 条件 |
 | `Block.Not`（逻辑门） | `0` 条件 | `0` 条件 |
+| `Block.Equal` / `Block.NotEqual`（`===` / `!==`） | `0` 条件，`1` 条件 | `0` 条件 |
+| `Block.Conditional`（`? :`） | `0` 测试，`1` 则，`2` 否则 | `0` 条件 |
 | `AddInlet(...)`（模块内） | 来自父图 | 模块内 `0`，类型由 `Signal` 指定 |
 | `AddOutlet(...)`（模块内） | 模块内 `0`，类型由 `Signal` 指定 | 送往父图 |
 | `AddModule(...)` | 该模块各入口节点的 ID | 该模块各出口节点的 ID |

@@ -13,8 +13,8 @@ internal sealed partial class RuleEditor
     private static readonly Rect GraphViewport = new(148, 79, 664, 323);
     private const float GraphCardWidth = 152, GraphExpandedWidth = 224, GraphHeaderHeight = 24, GraphPortPitch = 21;
     private const float PaletteButtonWidth = 108, PaletteButtonHeight = 26, PalettePitch = 30;
-    private static readonly GraphKind[] RootPalette = { GraphKind.Source, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.Text, GraphKind.Regex, GraphKind.Include, GraphKind.Exclude, GraphKind.Module };
-    private static readonly GraphKind[] ModulePalette = { GraphKind.Inlet, GraphKind.Outlet, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.Text, GraphKind.Regex, GraphKind.Module };
+    private static readonly GraphKind[] RootPalette = { GraphKind.Source, GraphKind.Predicate, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.Text, GraphKind.Regex, GraphKind.Include, GraphKind.Exclude, GraphKind.Module, GraphKind.True, GraphKind.False, GraphKind.Equal, GraphKind.NotEqual, GraphKind.Ternary };
+    private static readonly GraphKind[] ModulePalette = { GraphKind.Inlet, GraphKind.Outlet, GraphKind.Predicate, GraphKind.And, GraphKind.Or, GraphKind.Not, GraphKind.Text, GraphKind.Regex, GraphKind.Module, GraphKind.True, GraphKind.False, GraphKind.Equal, GraphKind.NotEqual, GraphKind.Ternary };
     private enum GraphGesture { None, Move, Pan, Wire, Palette }
 
     private BlockGraph blockGraph = null!;
@@ -172,6 +172,14 @@ internal sealed partial class RuleEditor
         EditorTheme.Fill(new Rect(PaletteViewport.xMax - 1, PaletteViewport.y, 1, PaletteViewport.height), theme.Edge);
         float maxScroll = Mathf.Max(0, palette.Length * PalettePitch + 8 - PaletteViewport.height);
         graphPaletteScroll = Mathf.Clamp(graphPaletteScroll, 0, maxScroll);
+        if (maxScroll > 0)
+        {
+            float track = PaletteViewport.height - 8;
+            float thumb = Mathf.Max(24, track * PaletteViewport.height / (palette.Length * PalettePitch + 8));
+            float travel = track - thumb;
+            EditorTheme.Fill(new Rect(PaletteViewport.xMax - 6, PaletteViewport.y + 4, 3, track), theme.Edge);
+            EditorTheme.Fill(new Rect(PaletteViewport.xMax - 6, PaletteViewport.y + 4 + travel * graphPaletteScroll / maxScroll, 3, thumb), theme.Body.normal.textColor);
+        }
         for (int i = 0; i < palette.Length; i++)
         {
             GraphKind kind = palette[i];
@@ -770,7 +778,8 @@ internal sealed partial class RuleEditor
         if (node.Kind == GraphKind.Module) return port.Name;
         if (node.Kind is GraphKind.If or GraphKind.Branch && output) return index == 0 ? T("True", "真") : T("False", "假");
         if (node.Kind == GraphKind.Branch && !output) return index == 0 ? T("Data", "数据") : T("Condition", "条件");
-        if (node.Kind is GraphKind.And or GraphKind.Or && !output) return index == 0 ? "A" : "B";
+        if (node.Kind is GraphKind.And or GraphKind.Or or GraphKind.Equal or GraphKind.NotEqual && !output) return index == 0 ? "A" : "B";
+        if (node.Kind == GraphKind.Ternary && !output) return index switch { 0 => T("Test", "测试"), 1 => T("Then", "则"), _ => T("Else", "否则") };
         if (node.Kind == GraphKind.Regex && !output) return index switch
         {
             0 => T("Content", "待筛内容"), 1 => T("Pattern", "正则表达式"), _ => T("Scope (optional)", "范围（可选）")
@@ -801,8 +810,9 @@ internal sealed partial class RuleEditor
     private string GraphKindLabel(GraphKind kind) => kind switch
     {
         GraphKind.Source or GraphKind.Input => T("Input", "输入"), GraphKind.Include => T("Include", "包含"), GraphKind.Exclude => T("Exclude", "不包含"),
-        GraphKind.Predicate => T("Test", "判定"), GraphKind.True => T("True", "真"), GraphKind.False => T("False", "假"),
+        GraphKind.Predicate => T("Condition", "条件"), GraphKind.True => T("True", "真"), GraphKind.False => T("False", "假"),
         GraphKind.And => T("AND", "且"), GraphKind.Or => T("OR", "或"), GraphKind.Not => T("NOT", "非"), GraphKind.Branch or GraphKind.If => T("IF", "如果"),
+        GraphKind.Equal => T("Equals", "相等"), GraphKind.NotEqual => T("Not equals", "不等"), GraphKind.Ternary => T("Conditional", "三元条件"),
         GraphKind.Condition => T("Condition", "条件"), GraphKind.Text => T("Text", "文本"), GraphKind.Regex => T("Regex", "正则"),
         GraphKind.Inlet => T("Inlet", "输入接口"), GraphKind.Outlet => T("Outlet", "输出接口"), _ => T("Module", "模块")
     };

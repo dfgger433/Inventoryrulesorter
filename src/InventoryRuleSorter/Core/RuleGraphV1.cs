@@ -40,6 +40,12 @@ public sealed class RuleGraphV1
         Text = 13,
         /// <summary>Filters data or text input 0 with the pattern at text input 1, optionally scoped by data input 2.</summary>
         Regex = 14,
+        /// <summary>Passes when condition inputs 0 and 1 are equal (strict equality).</summary>
+        Equal = 15,
+        /// <summary>Passes when condition inputs 0 and 1 differ (strict inequality).</summary>
+        NotEqual = 16,
+        /// <summary>Selects condition input 1 or 2 by condition input 0 (ternary conditional).</summary>
+        Conditional = 17,
     }
 
     /// <summary>Identifies the type of a module port. Numeric values are part of the V1 API.</summary>
@@ -92,6 +98,9 @@ public sealed class RuleGraphV1
         Block.Branch => GraphKind.Branch,
         Block.Text => GraphKind.Text,
         Block.Regex => GraphKind.Regex,
+        Block.Equal => GraphKind.Equal,
+        Block.NotEqual => GraphKind.NotEqual,
+        Block.Conditional => GraphKind.Ternary,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     }, x, y).Id;
 

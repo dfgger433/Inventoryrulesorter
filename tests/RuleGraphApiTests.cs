@@ -277,7 +277,7 @@ public sealed class RuleGraphApiTests
             "String BuildScript()", "DynamicTagCondition BuildCondition()",
             "SortRule BuildRule(String groupName, String displayName=null, Boolean descending=False)");
         RequireEnum(graph, "Block", "Input=1", "Include=2", "Exclude=3", "If=4", "True=5", "False=6", "And=7", "Or=8", "Not=9",
-            "Source=10", "Condition=11", "Branch=12", "Text=13", "Regex=14");
+            "Source=10", "Condition=11", "Branch=12", "Text=13", "Regex=14", "Equal=15", "NotEqual=16", "Conditional=17");
         RequireEnum(graph, "Signal", "Data=1", "Condition=2", "Text=3");
         RequireEnum(graph, "BranchLogic", "And=1", "Or=2", "Not=3");
     }
