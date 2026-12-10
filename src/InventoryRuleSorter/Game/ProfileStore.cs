@@ -10,6 +10,9 @@ namespace InventoryRuleSorter;
 
 internal static class ProfileStore
 {
+    private const string TagDirectory = "tags";
+    private const string TagFileName = "definitions.json";
+
     internal static SortProfile Load(string directory)
     {
         lock (typeof(ProfileStore))
@@ -21,7 +24,30 @@ internal static class ProfileStore
         var rules = new List<SortRule>();
         foreach (string path in Directory.EnumerateFiles(directory, "*.json").OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
             rules.Add(ReadRule(path));
-        return new SortProfile(rules);
+        string pathToTags = Path.Combine(directory, TagDirectory, TagFileName);
+        if (!File.Exists(pathToTags)) return new SortProfile(rules);
+
+        try
+        {
+            using var stream = File.OpenText(pathToTags);
+            using var reader = new JsonTextReader(stream) { DateParseHandling = DateParseHandling.None };
+            var definitions = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+            while (reader.Read())
+                if (reader.TokenType != JsonToken.Comment) throw new InvalidDataException("Unexpected content after the definitions object.");
+
+            var tags = new List<CustomTag>();
+            foreach (var property in definitions.Properties())
+            {
+                if (property.Value is not JArray ids || ids.Any(id => id.Type != JTokenType.String))
+                    throw new InvalidDataException($"Custom tag '{property.Name}' requires an array of item ID strings.");
+                tags.Add(new CustomTag(property.Name, ids.Values<string>().Select(id => id!)));
+            }
+            return new SortProfile(rules, tags);
+        }
+        catch (Exception error) when (error is JsonException || error is InvalidDataException || error is ArgumentException)
+        {
+            throw new InvalidDataException($"Invalid custom tag definitions '{pathToTags}': {error.Message}", error);
+        }
     }
 
     internal static SortRule ReadRule(string path)
@@ -110,6 +136,14 @@ internal static class ProfileStore
                         })),
                     };
                     File.WriteAllText(Path.Combine(staging, filename), JsonConvert.SerializeObject(document, Formatting.Indented) + Environment.NewLine);
+                }
+
+                if (profile.CustomTags.Count > 0)
+                {
+                    var definitions = new JObject(profile.CustomTags.Select(tag => new JProperty(tag.Name, new JArray(tag.ItemIds))));
+                    string tagDirectory = Path.Combine(staging, TagDirectory);
+                    Directory.CreateDirectory(tagDirectory);
+                    File.WriteAllText(Path.Combine(tagDirectory, TagFileName), definitions.ToString(Formatting.Indented) + Environment.NewLine);
                 }
 
                 if (Directory.Exists(directory))

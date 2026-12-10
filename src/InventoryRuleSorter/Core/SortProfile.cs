@@ -133,10 +133,10 @@ namespace InventoryRuleSorter
 
         internal SortRule WithDirection(bool descending) => new SortRule(Kind, descending, OrderedValues, DisplayName, Groups);
 
-        internal int GroupRank(ItemInfo item)
+        internal int GroupRank(ItemInfo item, SortProfile profile)
         {
             for (int i = 0; i < Groups.Count; i++)
-                if (Groups[i].Matches(item)) return i;
+                if (Groups[i].Matches(item, profile)) return i;
             return int.MaxValue;
         }
 
@@ -152,17 +152,30 @@ namespace InventoryRuleSorter
         public bool Descending { get; }
     }
 
-    /// <summary>An immutable sequence of rules in order of precedence.</summary>
+    /// <summary>An immutable sequence of rules and their custom tag definitions.</summary>
     public sealed class SortProfile
     {
+        private readonly Dictionary<string, CustomTag> tagsByName = new Dictionary<string, CustomTag>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>Creates a profile from a snapshot of the supplied rules.</summary>
         /// <param name="rules">Rules from highest to lowest priority. An empty sequence preserves input order.</param>
         /// <exception cref="ArgumentNullException"><paramref name="rules"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="rules"/> contains a null rule.</exception>
-        public SortProfile(IEnumerable<SortRule> rules)
+        public SortProfile(IEnumerable<SortRule> rules) : this(rules, Array.Empty<CustomTag>())
+        {
+        }
+
+        /// <summary>Creates a profile from snapshots of its rules and named custom tags.</summary>
+        /// <param name="rules">Rules from highest to lowest priority.</param>
+        /// <param name="customTags">Definitions used by custom tag matches in this profile.</param>
+        /// <exception cref="ArgumentNullException">Either sequence is null.</exception>
+        /// <exception cref="ArgumentException">A sequence contains null, or tag names repeat ignoring case.</exception>
+        public SortProfile(IEnumerable<SortRule> rules, IEnumerable<CustomTag> customTags)
         {
             if (rules is null)
                 throw new ArgumentNullException(nameof(rules));
+            if (customTags is null)
+                throw new ArgumentNullException(nameof(customTags));
 
             var copy = new List<SortRule>();
             foreach (var rule in rules)
@@ -174,7 +187,24 @@ namespace InventoryRuleSorter
             }
 
             Rules = copy.AsReadOnly();
+
+            var tags = new List<CustomTag>();
+            foreach (var tag in customTags)
+            {
+                if (tag is null)
+                    throw new ArgumentException("A sorting profile cannot contain a null tag.", nameof(customTags));
+                if (!tagsByName.TryAdd(tag.Name, tag))
+                    throw new ArgumentException($"Duplicate custom tag '{tag.Name}'.", nameof(customTags));
+                tags.Add(tag);
+            }
+            CustomTags = tags.AsReadOnly();
         }
+
+        /// <summary>Gets the custom tag definitions in their supplied order.</summary>
+        public IReadOnlyList<CustomTag> CustomTags { get; }
+
+        internal bool HasCustomTag(string itemId, string tagName) =>
+            tagsByName.TryGetValue(tagName, out var tag) && tag.Contains(itemId);
 
         /// <summary>Gets a profile that preserves input order.</summary>
         public static SortProfile Empty { get; } = new SortProfile(Array.Empty<SortRule>());
