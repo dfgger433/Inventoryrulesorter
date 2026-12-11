@@ -92,13 +92,38 @@ namespace InventoryRuleSorter
         /// <summary>Gets the width-to-height ratio of the sprite rect, if available.</summary>
         public double? IconAspect { get; private set; }
 
+        /// <summary>Gets the coarse opaque silhouette of an equipment sprite, or empty if unavailable.</summary>
+        public string IconShape { get; private set; } = string.Empty;
+
+        /// <summary>Gets the game's wear-layer sorting offset, if an equipment definition supplied it.</summary>
+        public int? WearableVisualOffset { get; private set; }
+
+        /// <summary>Returns a snapshot with its definition's clothing draw layer.</summary>
+        /// <param name="offset">Native wear-layer offset; null if unknown.</param>
+        /// <returns>The snapshot with the given equipment metadata.</returns>
+        public ItemInfo WithWearableVisualOffset(int? offset)
+        {
+            if (WearableVisualOffset == offset) return this;
+            var copy = (ItemInfo)MemberwiseClone();
+            copy.WearableVisualOffset = offset;
+            return copy;
+        }
+
         /// <summary>Creates a snapshot with the supplied sprite metadata and all other metadata preserved.</summary>
         /// <param name="name">The sprite asset's name, if available.</param>
         /// <param name="aspect">The width of the sprite rect divided by its height, if available.</param>
         /// <returns>A snapshot containing the supplied icon metadata.</returns>
-        public ItemInfo WithIcon(string? name, double? aspect)
+        public ItemInfo WithIcon(string? name, double? aspect) => WithIcon(name, aspect, null);
+
+        /// <summary>Creates a snapshot of the sprite metadata and measured opaque silhouette.</summary>
+        /// <param name="name">Sprite asset name, if known.</param>
+        /// <param name="aspect">Aspect ratio of the sprite rect, if known.</param>
+        /// <param name="shape">Equipment silhouette class, if measured.</param>
+        /// <returns>A new snapshot with the supplied icon features.</returns>
+        public ItemInfo WithIcon(string? name, double? aspect, string? shape)
         {
             var copy = (ItemInfo)MemberwiseClone();
+            copy.IconShape = shape?.Trim() ?? string.Empty;
             copy.IconName = name ?? string.Empty;
             copy.IconAspect = aspect > 0 ? FiniteOrMissing(aspect) : null;
             return copy;
@@ -173,7 +198,8 @@ namespace InventoryRuleSorter
             new ItemInfo(Id, Name, ModName, IsVanilla, Category, EquipmentSlot, Weight, Value, Condition, Count,
                 RegistryOrder, ModId, Tags, Wearable, CraftingQualities, ammoRounds, ammoMaxRounds, ammoType,
                 batteryCharge, batteryMaxCharge, batteryType, liquidTotal, liquidCapacity, liquidContents)
-            { craftingRoles = this.craftingRoles, IconName = this.IconName, IconAspect = this.IconAspect };
+            { craftingRoles = this.craftingRoles, IconName = this.IconName, IconAspect = this.IconAspect,
+                IconShape = this.IconShape, WearableVisualOffset = this.WearableVisualOffset };
 
         /// <summary>Gets the item's position in the source registry, if available.</summary>
         public int? RegistryOrder { get; }
