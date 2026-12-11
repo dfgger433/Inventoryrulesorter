@@ -13,7 +13,7 @@ internal sealed partial class SorterPlugin
 {
     private BackpackButton? backpackButton;
     private RuleEditor? editor;
-    private static RuleEditor? activeEditor;
+    private static SorterPlugin? activePlugin;
     private GameObject? inputShield;
 #if INCLUDE_SORT_PREVIEW
     private SortPreviewWindow? preview;
@@ -24,9 +24,11 @@ internal sealed partial class SorterPlugin
     {
         string root = Path.GetDirectoryName(Info.Location)!;
         editor = new RuleEditor(root, SaveProfile, message => Logger.LogWarning(message), enabled => groupOutlines!.Value = enabled);
-        activeEditor = editor;
+        activePlugin = this;
         harmony!.Patch(AccessTools.Method(typeof(PlayerCamera), nameof(PlayerCamera.HandleInput)),
             prefix: new HarmonyMethod(typeof(SorterPlugin), nameof(AllowPlayerInput)));
+        harmony.Patch(AccessTools.Method(typeof(PlayerCamera), "HandleDragging"),
+            prefix: new HarmonyMethod(typeof(SorterPlugin), nameof(AllowInventoryPointer)));
 #if INCLUDE_SORT_PREVIEW
         preview = new SortPreviewWindow(ReadSortedPreview);
 #endif
@@ -40,9 +42,26 @@ internal sealed partial class SorterPlugin
     // HandleInput polls the configured keys independently of Unity IMGUI events.
     private static bool AllowPlayerInput(PlayerCamera __instance)
     {
-        if (activeEditor?.IsOpen != true || __instance != PlayerCamera.main) return true;
+        if (activePlugin?.editor?.IsOpen != true || __instance != PlayerCamera.main) return true;
         if (__instance.body) __instance.body.moveDir = Vector2.zero;
         return false;
+    }
+
+    private static bool AllowInventoryPointer(PlayerCamera __instance)
+    {
+        var plugin = activePlugin;
+        if (__instance != PlayerCamera.main || !plugin || !plugin!.isActiveAndEnabled) return true;
+        if (plugin.editor?.IsOpen == true
+#if INCLUDE_SORT_PREVIEW
+            || plugin.preview?.IsOpen == true
+#endif
+        )
+        {
+            if (__instance.dragItem || !BackpackButton.IsBackpackOpen(__instance)) return true;
+            var interact = KeyBinds.GetBind("iteminteract");
+            return !Input.GetKeyDown(interact) && !Input.GetKeyUp(interact);
+        }
+        return plugin.backpackButton?.OwnsPointer(__instance) != true;
     }
 
     private void OnDisable() => editor?.Close();
@@ -157,7 +176,7 @@ internal sealed partial class SorterPlugin
         harmony?.UnpatchSelf();
         groupOutlines = null;
         editor?.Dispose();
-        if (ReferenceEquals(activeEditor, editor)) activeEditor = null;
+        if (ReferenceEquals(activePlugin, this)) activePlugin = null;
         if (inputShield) Destroy(inputShield);
 #if INCLUDE_SORT_PREVIEW
         preview?.Close();

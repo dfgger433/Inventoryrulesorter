@@ -18,12 +18,14 @@ internal sealed class BackpackButton
 #endif
     private readonly Vector3[] _corners = new Vector3[4];
     private readonly List<Selectable> _selectables = new List<Selectable>();
+    private readonly List<InvButton> _inventorySlots = new List<InvButton>();
     private readonly List<Rect> _occupied = new List<Rect>();
     private readonly NeiFootprint _nei = new NeiFootprint();
     private readonly GUIContent _label = new GUIContent("Sort");
     private GUIStyle? _style, _hintStyle;
     private PlayerCamera? _measuredCamera;
     private int _measuredFrame = -1;
+    private PlayerCamera? _pressCamera;
     private Rect _button;
 
     internal BackpackButton(Action openEditor
@@ -36,6 +38,29 @@ internal sealed class BackpackButton
 #if INCLUDE_SORT_PREVIEW
         _openPreview = openPreview ?? throw new ArgumentNullException(nameof(openPreview));
 #endif
+    }
+
+    internal bool OwnsPointer(PlayerCamera camera)
+    {
+        if (!IsBackpackOpen(camera) || camera.dragItem)
+        {
+            _pressCamera = null;
+            return false;
+        }
+
+        // PlayerCamera handles drag and world pickup in Update, before IMGUI sees the click.
+        if (Input.GetMouseButtonDown(0))
+        {
+            var mouse = Input.mousePosition;
+            var pointer = new Vector2(mouse.x, Screen.height - mouse.y);
+            _pressCamera = _measuredCamera == camera && _measuredFrame >= Time.frameCount - 1 &&
+                _button.Contains(pointer) ? camera : null;
+        }
+        else if (!Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0))
+        {
+            _pressCamera = null;
+        }
+        return _pressCamera == camera;
     }
 
     internal void OnGUI()
@@ -100,9 +125,12 @@ internal sealed class BackpackButton
         _measuredCamera = camera;
         button = _button = default;
         var weight = camera.radialMenu.Find("WeightImage") as RectTransform;
+        if (!weight || !weight!.gameObject.activeInHierarchy)
+            weight = camera.weightText ? camera.weightText.rectTransform : null;
         if (!weight || !weight!.gameObject.activeInHierarchy || !camera.mainCanvas) return false;
         var canvas = camera.mainCanvas.rootCanvas;
-        var renderCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        var renderCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null :
+            canvas.worldCamera ? canvas.worldCamera : Camera.main;
         var anchor = ScreenRect(weight, renderCamera);
         if (anchor.height < 8) return false; // The radial is still opening.
 
@@ -123,45 +151,16 @@ internal sealed class BackpackButton
                 _occupied.Add(ScreenRect(rect, renderCamera));
         }
         _selectables.Clear();
-
-        float height = Mathf.Round(anchor.height * 5f / 6f);
-        float width = Mathf.Max(24, height * 1.35f);
-        float gap = Mathf.Max(2, Mathf.Round(anchor.height * .18f));
-        // The first toolbar slot starts just beyond the stock weight/customizer area.
-        float x = Mathf.Ceil(right + anchor.height * .6f);
-        float y = Mathf.Round(anchor.center.y - height / 2);
-        _button = FindFreeSlot(x, y, width, height, gap);
-        if (_button.width <= 0)
+        camera.radialMenu.GetComponentsInChildren(false, _inventorySlots);
+        foreach (var slot in _inventorySlots)
         {
-            // A wide sidebar or another mod can fill the entire main row. Keep the
-            // button on the right of the backpack, using the nearest row with room.
-            for (int offset = 1; offset <= 5 && _button.width <= 0; offset++)
-            {
-                float pitch = offset * (height + gap);
-                _button = FindFreeSlot(x, y - pitch, width, height, gap);
-                if (_button.width <= 0) _button = FindFreeSlot(x, y + pitch, width, height, gap);
-            }
+            if (slot && slot.isActiveAndEnabled && slot.transform is RectTransform rect)
+                _occupied.Add(ScreenRect(rect, renderCamera));
         }
-        button = _button;
+        _inventorySlots.Clear();
+
+        button = _button = BackpackButtonLayout.FindSlot(anchor, right, Screen.width, Screen.height, _occupied);
         return button.width > 0;
-    }
-
-    private Rect FindFreeSlot(float x, float y, float width, float height, float gap)
-    {
-        if (y < 0 || y + height > Screen.height) return default;
-        for (; x + width <= Screen.width - gap; x += width + gap)
-        {
-            var candidate = new Rect(x, y, width, height);
-            bool taken = false;
-            foreach (var occupied in _occupied)
-            {
-                if (occupied.width <= 0 || occupied.height <= 0 || !candidate.Overlaps(occupied)) continue;
-                taken = true;
-                break;
-            }
-            if (!taken) return candidate;
-        }
-        return default;
     }
 
     private Rect ScreenRect(RectTransform rect, Camera? renderCamera)
@@ -181,8 +180,8 @@ internal sealed class BackpackButton
     private sealed class NeiFootprint
     {
         private BaseUnityPlugin? _plugin;
-        private PropertyInfo? _active, _showRight;
-        private FieldInfo? _window, _scale, _right, _catalogControls, _close;
+        private PropertyInfo? _active, _showLeft, _showRight;
+        private FieldInfo? _window, _scale, _left, _right, _catalogControls, _close;
 
         internal void AddOccupiedRects(List<Rect> occupied)
         {
@@ -202,6 +201,8 @@ internal sealed class BackpackButton
                         occupied.Add(Scale(panel, scale));
                         occupied.Add(Scale(footer, scale));
                     }
+                    if (_showLeft?.GetValue(view) is not false && _left?.GetValue(view) is Rect bookmarks)
+                        occupied.Add(Scale(bookmarks, scale));
                     occupied.Add(Scale(close, scale));
                     return;
                 }
@@ -222,8 +223,10 @@ internal sealed class BackpackButton
             _active = type.GetProperty("OverlayActive", flags);
             _window = type.GetField("_window", flags);
             var view = _window?.FieldType;
+            _showLeft = view?.GetProperty("ShowLeft", flags);
             _showRight = view?.GetProperty("ShowRight", flags);
             _scale = view?.GetField("_scale", flags);
+            _left = view?.GetField("_left", flags);
             _right = view?.GetField("_right", flags);
             _catalogControls = view?.GetField("_catalogControls", flags);
             _close = view?.GetField("_closeOverlayButton", flags);

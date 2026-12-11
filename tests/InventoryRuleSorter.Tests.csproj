@@ -17,6 +17,7 @@
     <Content Include="../rule-candidates/**/*.js" Link="rule-candidates/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../src/InventoryRuleSorter/Game/RecipeRoleIndex.cs;../src/InventoryRuleSorter/Game/GameMaterialRecipes.cs" />
     <Compile Include="../src/InventoryRuleSorter/Game/GroupOutlineRenderer.cs" />
+    <Compile Include="../src/InventoryRuleSorter/UI/BackpackButtonLayout.cs" />
     <Reference Include="$(GameRoot)/CasualtiesUnknown_Data/Managed/UnityEngine.IMGUIModule.dll" />
     <Reference Include="$(GameRoot)/CasualtiesUnknown_Data/Managed/Assembly-CSharp.dll" Aliases="GameAssembly" />
     <Reference Include="$(GameRoot)/CasualtiesUnknown_Data/Managed/UnityEngine.CoreModule.dll" />
