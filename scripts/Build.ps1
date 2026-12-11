@@ -36,8 +36,8 @@ try {
 
     $required = @('InventoryRuleSorter.dll', 'README.md', 'docs/MATERIAL-PACK-STRUCTURE.md', 'docs/RULE-JSON.md', 'docs/inventory-rule.schema.json', 'docs/VANILLA-CLASSIFICATION.md',
         'docs/DYNAMIC-TAGS.md', 'docs/GRAPH-API.md', 'Jint.dll', 'licenses/Jint.txt', 'Acornima.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'licenses/Acornima.txt', 'licenses/System.Runtime.CompilerServices.Unsafe.txt',
-        'docs/VISUAL-SIMILARITY.md', 'rules/0001.json', 'rules/scripts/visual-similarity.js',
-        'rule-candidates/visual-similarity.json', 'rule-candidates/scripts/visual-similarity.js')
+        'docs/MATERIAL-RECIPE.md', 'docs/VISUAL-SIMILARITY.md', 'rules/0000-material-recipe.json', 'rules/0001.json', 'rules/scripts/visual-similarity.js',
+        'rule-candidates/material-recipe.json', 'rule-candidates/visual-similarity.json', 'rule-candidates/scripts/visual-similarity.js')
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'rule-candidates') -Recurse -File -Include '*.json', '*.js') {
         $relative = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
         $required += $relative
