@@ -112,7 +112,8 @@ internal sealed partial class SorterPlugin
 
     private static bool IsSupportedCandidate(SortRule rule) => rule.Kind switch
     {
-        RuleKind.ModName or RuleKind.Name or RuleKind.Id or RuleKind.IdCluster or RuleKind.IdSimilarity or RuleKind.VisualSimilarity => true,
+        RuleKind.ModName or RuleKind.Name or RuleKind.Id or RuleKind.IdCluster or RuleKind.IdSimilarity or
+            RuleKind.MaterialRecipe or RuleKind.VisualSimilarity => true,
         RuleKind.Group => rule.Groups.All(group => group.Condition == null),
         _ => false
     };

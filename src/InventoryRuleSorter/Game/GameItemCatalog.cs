@@ -313,6 +313,7 @@ public static class GameItemCatalog
         icons.Clear();
         storageDefinitions.Clear();
         recipeRoles = default;
+        materialRecipes = default;
         if (Item.GlobalItems == null) return;
         vanillaOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (string id in Item.GlobalItems.Keys)

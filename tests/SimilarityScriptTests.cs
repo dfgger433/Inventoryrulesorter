@@ -102,7 +102,7 @@ public sealed class SimilarityScriptTests
     public void MissingToolEntryUsesBundledJavaScriptForNamedAndLegacyScores()
     {
         string directory = Path.Combine(AppContext.BaseDirectory, "rules");
-        var bundled = InventorySortApi.LoadRuleDirectory(directory).Rules.Single().Distance!;
+        var bundled = InventorySortApi.LoadRuleDirectory(directory).Rules.Single(rule => rule.Kind == RuleKind.VisualSimilarity).Distance!;
         var named = SimilarityScript.Compile("function score(distance) { return 1; }");
         var legacy = SimilarityScript.Compile("return 1;");
         foreach (var (category, tag, expected) in new[] { ("", "", false), (" TOOL ", "", true), ("", "ToOl", true), ("tool", "Material", false) })
@@ -294,7 +294,7 @@ public sealed class SimilarityScriptTests
     public void BundledScorerIgnoresItemIdAndWeightsAllOtherSnapshotFields()
     {
         string directory = Path.Combine(AppContext.BaseDirectory, "rules");
-        var shipped = InventorySortApi.LoadRuleDirectory(directory).Rules.Single().Distance!;
+        var shipped = InventorySortApi.LoadRuleDirectory(directory).Rules.Single(rule => rule.Kind == RuleKind.VisualSimilarity).Distance!;
         var baseline = new ItemFeatureDistance(Snapshot());
         double baselineScore = shipped.Evaluate(baseline, baseline);
         var properties = typeof(ItemInfo).GetProperties();

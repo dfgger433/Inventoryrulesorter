@@ -1,14 +1,16 @@
 namespace InventoryRuleSorter;
 
-/// <summary>The assigned base material and its quantity per unit of the item.</summary>
+/// <summary>The assigned material family and its position within the family.</summary>
 internal readonly struct MaterialFamily
 {
     internal readonly string Root;
     internal readonly double Weight;
     internal readonly bool IsRoot;
+    // Explicit families use negative steps for ingredients and positive steps for products.
+    internal readonly int RecipeSteps;
 
-    internal MaterialFamily(string root, double weight, bool isRoot) =>
-        (Root, Weight, IsRoot) = (root, weight, isRoot);
+    internal MaterialFamily(string root, double weight, bool isRoot, int recipeSteps = 0) =>
+        (Root, Weight, IsRoot, RecipeSteps) = (root, weight, isRoot, recipeSteps);
 
     internal static int Compare(MaterialFamily? left, MaterialFamily? right, SortRule rule)
     {
@@ -17,6 +19,8 @@ internal readonly struct MaterialFamily
         int order = rule.Rank(a.Root).CompareTo(rule.Rank(b.Root));
         if (order != 0) return order;
         order = string.CompareOrdinal(a.Root, b.Root);
+        if (order != 0) return order;
+        order = a.RecipeSteps.CompareTo(b.RecipeSteps);
         if (order != 0) return order;
         order = b.IsRoot.CompareTo(a.IsRoot);
         if (order != 0) return order;

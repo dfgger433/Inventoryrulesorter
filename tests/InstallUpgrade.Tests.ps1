@@ -29,19 +29,40 @@ function Install {
     $null = & $installer -GameRoot $game
 }
 function Passed([string]$name) { $script:passed++; Write-Output "PASS $name" }
-function Assert-Visual {
-    Assert ((Active) -eq 'VisualSimilarity') "Unexpected active rules in $game : $(Active)"
-    $entry = Get-ChildItem (Join-Path $plugin 'rules') -File -Filter '*.json' | Select-Object -First 1
-    $doc = Get-Content -LiteralPath $entry.FullName -Raw | ConvertFrom-Json
+function Assert-Visual([string]$expected = 'VisualSimilarity') {
+    Assert ((Active) -ceq $expected) "Unexpected active rules in $game : $(Active)"
+    $doc = Get-ChildItem (Join-Path $plugin 'rules') -File -Filter '*.json' |
+        ForEach-Object { Read "rules/$($_.Name)" | ConvertFrom-Json } | Where-Object kind -ceq VisualSimilarity
     Assert (Exists "rules/$($doc.scriptFile)") 'Default visual script missing'
 }
+function Assert-Default {
+    Assert-Visual 'MaterialRecipe,VisualSimilarity'
+    Assert ((Read 'rules/0000-material-recipe.json') -ceq $material) 'Default material rule missing or changed'
+}
+function New-VersionFixture([string]$version) {
+    # The Windows installer reads ProductVersion from the PE version resource.
+    $project = Join-Path $temp 'version-fixtures/VersionFixture.csproj'
+    $output = Join-Path $temp "version-fixtures/bin/$version"
+    if (!(Test-Path -LiteralPath $project)) {
+        Write-Text $project '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>'
+    }
+    dotnet build $project -o $output "-p:InformationalVersion=$version+fixture" --nologo | Out-Host
+    if ($LASTEXITCODE) { throw "Could not build version fixture $version." }
+    $fixture = Join-Path $output 'VersionFixture.dll'
+    Assert ([Diagnostics.FileVersionInfo]::GetVersionInfo($fixture).ProductVersion -ceq "$version+fixture") "Version fixture did not expose $version+fixture"
+    return $fixture
+}
 try {
-    Write-Text (Join-Path $package 'InventoryRuleSorter.dll') 'fixture'
+    [void][IO.Directory]::CreateDirectory($package)
+    $packageDll = Join-Path $package 'InventoryRuleSorter.dll'
+    Copy-Item -LiteralPath (New-VersionFixture '0.8.1') -Destination $packageDll
     Write-Text $installer ''
     Copy-Item -LiteralPath (Join-Path $repo 'scripts/Install.ps1') -Destination $installer -Force
     foreach ($folder in 'rules','rule-candidates') { Copy-Item -LiteralPath (Join-Path $repo $folder) -Destination $package -Recurse }
     $visual = [IO.File]::ReadAllText((Join-Path $package 'rules/scripts/visual-similarity.js'))
     $visualJson = [IO.File]::ReadAllText((Join-Path $package 'rules/0001.json'))
+    $material = [IO.File]::ReadAllText((Join-Path $package 'rules/0000-material-recipe.json'))
+    $previousVersionFixture = New-VersionFixture '0.8.0'
     $oldVisual = @'
 // Lower scores put two inventory entries closer together. Each distance is 0 to 1.
 function score(distance) {
@@ -85,7 +106,7 @@ return ((role("tool") && v0) || ((quality("cutting") && quality("hammering")) &&
         Put 'rules/scripts/tag-0007.js' $body
     }
 
-    New-Game 'Fresh'; Install; Assert-Visual
+    New-Game 'Fresh'; Install; Assert-Default
     Assert (!(Exists 'default-tags/dynamic-tools.json')) 'New install seeded a tag'
     $packageCandidates = @(Get-ChildItem -LiteralPath (Join-Path $package 'rule-candidates') -File -Filter '*.json' | Sort-Object Name | ForEach-Object Name) -join ','
     function Assert-StockCandidates {
@@ -95,7 +116,7 @@ return ((role("tool") && v0) || ((quality("cutting") && quality("hammering")) &&
         Assert ($candidates -ceq $packageCandidates) "Unexpected installed candidates: $candidates"
         Assert ($scripts -ceq 'visual-similarity.js') "Unexpected candidate scripts: $scripts"
     }
-    Install; Assert-Visual; Assert-StockCandidates; Passed 'fresh install and reinstall'
+    Install; Assert-Default; Assert-StockCandidates; Passed 'fresh install and reinstall'
 
     $priorClassifier = @'
 // A reusable recipe input can be fuel or fabric. Classify by the item's declared purpose.
@@ -123,8 +144,57 @@ function isTool(item) {
     New-Game 'Empty'; [void][IO.Directory]::CreateDirectory((Join-Path $plugin 'rules')); Install
     Assert ((Active) -eq '') 'Empty profile was seeded'; Passed 'intentionally empty profile'
 
+    $customMaterial = '{"name":"自定义材料顺序","kind":"MaterialRecipe","descending":false,"orderedValues":["wood"]}'
+    foreach ($case in 'Stock080', 'Saved080', 'Empty080', 'EditedName080', 'EditedDirection080', 'EditedScript080',
+        'CustomTag080', 'Mixed080', 'HiddenStage080', 'AlreadyMaterial080', 'Visual081') {
+        if ($case -ceq 'HiddenStage080' -and !$IsWindows) { continue }
+        New-Game $case
+        [void][IO.Directory]::CreateDirectory($plugin)
+        $oldDll = if ($case -ceq 'Visual081') { $packageDll } else { $previousVersionFixture }
+        Copy-Item -LiteralPath $oldDll -Destination (Join-Path $plugin 'InventoryRuleSorter.dll')
+        if ($case -ceq 'Empty080') {
+            [void][IO.Directory]::CreateDirectory((Join-Path $plugin 'rules'))
+            Install; Install
+            Assert ((Active) -eq '') '0.8.0 empty profile was seeded'
+            Passed $case
+            continue
+        }
+        $script = if ($case -ceq 'Stock080') { 'scripts/visual-similarity.js' } else { 'scripts/0001.js' }
+        $json = $visualJson.Replace('scripts/visual-similarity.js', $script)
+        if ($case -ceq 'EditedName080') { $json = $json.Replace('视觉同类相邻（JS）', '我的视觉排序') }
+        if ($case -ceq 'EditedDirection080') { $json = $json.Replace('false', 'true') }
+        $playerTag = '{"name":"工具","itemIds":["mytool"]}'
+        if ($case -ceq 'CustomTag080') { Put 'rules/tags/工具.json' $playerTag }
+        if ($case -cin 'Mixed080', 'HiddenStage080') { Put 'rules/0000-other.json' $mod }
+        if ($case -ceq 'HiddenStage080') {
+            $hiddenRule = Get-Item -LiteralPath (Join-Path $plugin 'rules/0000-other.json')
+            $hiddenRule.Attributes = $hiddenRule.Attributes -bor [IO.FileAttributes]::Hidden
+        }
+        if ($case -ceq 'AlreadyMaterial080') { Put 'rules/0000-material-recipe.json' $customMaterial }
+        $score = if ($case -ceq 'EditedScript080') { $visual + "`n// player edit" } else { $visual.TrimEnd("`r", "`n") }
+        Put 'rules/0001.json' $json
+        Put "rules/$script" $score
+        Install; Install
+        if ($case -cin 'Stock080', 'Saved080', 'CustomTag080') { Assert-Default }
+        elseif ($case -ceq 'AlreadyMaterial080') {
+            Assert-Visual 'MaterialRecipe,VisualSimilarity'
+            Assert ((Read 'rules/0000-material-recipe.json') -ceq $customMaterial) 'Player material rule was overwritten'
+        } elseif ($case -ceq 'Mixed080') { Assert-Visual 'ModName,VisualSimilarity' }
+        else { Assert-Visual }
+        Assert ((Read 'rules/0001.json') -ceq $json -and (Read "rules/$script") -ceq $score) "Visual rule changed in $case"
+        if ($case -ceq 'CustomTag080') { Assert ((Read 'rules/tags/工具.json') -ceq $playerTag) 'Tool override was overwritten' }
+        if ($case -cin 'Mixed080', 'HiddenStage080') { Assert ((Read 'rules/0000-other.json') -ceq $mod) 'Player priority was overwritten' }
+        Passed $case
+    }
+
+    New-Game 'ExistingMaterialCandidate'; Put 'rule-candidates/material-recipe.json' $material
+    Install; Assert-Default; Assert-StockCandidates
+    Put 'rule-candidates/material-recipe.json' $customMaterial; Install
+    Assert ((Read 'rule-candidates/material-recipe.json') -ceq $customMaterial) 'Player material candidate was overwritten'
+    Passed 'old stock and custom same-name material candidates'
+
     New-Game 'OnlyIDs'; Put 'rules/0007.json' $stockId; Put 'rules/0020.json' '{"name":"按物品 ID 聚拢","kind":"IdCluster","descending":false}'
-    Put 'rules/scripts/visual-similarity.js' $customVisual; Install; Assert-Visual
+    Put 'rules/scripts/visual-similarity.js' $customVisual; Install; Assert-Default
     Assert ((Read 'rules/scripts/visual-similarity.js') -ceq $customVisual) 'Unattached script overwritten'; Passed 'ID-only upgrade and occupied script path'
 
     foreach ($body in $oldTag, $tag) {
@@ -186,10 +256,8 @@ function isTool(item) {
     }
 
     New-Game 'ModernPriority'
-    # Give this fixture a real ProductVersion even when no old release zip or game is supplied.
-    $versionFixture = Join-Path $plugin 'InventoryRuleSorter.dll'
     [void][IO.Directory]::CreateDirectory($plugin)
-    Add-Type -OutputAssembly $versionFixture -TypeDefinition '[assembly: System.Reflection.AssemblyInformationalVersion("0.7.0+fixture")] public class VersionFixture {}'
+    Copy-Item -LiteralPath (New-VersionFixture '0.7.0') -Destination (Join-Path $plugin 'InventoryRuleSorter.dll')
     Put 'rules/0001.json' $mod; Put 'rules/0002.json' ($visualJson.Replace('scripts/visual-similarity.js','scripts/0002.js'))
     Put 'rules/scripts/0002.js' $visual070; Put 'rule-candidates/0005.json' $stockId; StockTags $tag
     Install; Install
@@ -202,7 +270,10 @@ function isTool(item) {
         foreach ($zip in Get-ChildItem -LiteralPath $ArchiveDirectory -File -Filter 'InventoryRuleSorter-0.*.zip' | Where-Object Name -Match '0\.[1-8]\.0\.zip$') {
             New-Game $zip.BaseName; [IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, (Join-Path $game 'BepInEx/plugins'))
             if (Exists 'default-tags/scripts/dynamic-tools.js') { StockTags (Read 'default-tags/scripts/dynamic-tools.js') }
-            Install; Assert-Visual; Install; Assert-Visual; Assert-StockCandidates
+            Install; Install
+            if ($zip.Name -eq 'InventoryRuleSorter-0.7.0.zip') { Assert-Visual }
+            else { Assert-Default }
+            Assert-StockCandidates
             foreach ($file in 'default-tags/dynamic-tools.json','rules/tags/动态工具.json') { Assert (!(Exists $file)) "Archive upgrade left $file" }
             if ($zip.Name -eq 'InventoryRuleSorter-0.7.0.zip') {
                 foreach ($folder in 'rules','rule-candidates') { Assert ((Read "$folder/scripts/visual-similarity.js") -ceq $visual) "0.7.0 archive score not upgraded: $folder" }
@@ -215,22 +286,22 @@ function isTool(item) {
         foreach ($folder in 'rules','rule-candidates','default-tags') { $path = Join-Path $InstalledPlugin $folder; if (Test-Path -LiteralPath $path) { Copy-Item -LiteralPath $path -Destination $plugin -Recurse } }
         $sourceDll = Get-Item -LiteralPath (Join-Path $InstalledPlugin 'InventoryRuleSorter.dll')
         Copy-Item -LiteralPath $sourceDll.FullName -Destination $plugin
-        Assert ((Active) -eq 'VisualSimilarity') 'Installed snapshot has changed; expected a single visual rule'
-        $entry = Get-ChildItem -LiteralPath (Join-Path $plugin 'rules') -File -Filter '*.json' | Select-Object -First 1
-        $entryPath = "rules/$($entry.Name)"
-        $before = Read $entryPath
-        $script = ($before | ConvertFrom-Json).scriptFile
+        Assert-Visual 'ModName,VisualSimilarity'
+        $before = @{}
+        foreach ($entry in Get-ChildItem -LiteralPath (Join-Path $plugin 'rules') -File -Recurse) {
+            $relative = [IO.Path]::GetRelativePath($plugin, $entry.FullName)
+            $before[$relative] = Read $relative
+        }
         $settings = 'BepInEx/config/casualtiesunknown.inventoryrulesorter.cfg'
         $installedSettings = Join-Path $InstalledPlugin '../../config/casualtiesunknown.inventoryrulesorter.cfg'
         $settingsBefore = if (Test-Path -LiteralPath $installedSettings) { [IO.File]::ReadAllText($installedSettings) } else { "[Debug]`nShowGroupOutlines = true`n" }
         Write-Text (Join-Path $game $settings) $settingsBefore
         Install; Install
-        Assert-Visual
+        Assert-Visual 'ModName,VisualSimilarity'
         Assert-StockCandidates
-        Assert ((Read $entryPath) -ceq $before) 'Actual visual entry was replaced'
-        Assert ((Read "rules/$script") -ceq $visual) 'Actual original visual script was not upgraded'
+        foreach ($relative in $before.Keys) { Assert ((Read $relative) -ceq $before[$relative]) "Actual player file was changed: $relative" }
         Assert ([IO.File]::ReadAllText((Join-Path $game $settings)) -ceq $settingsBefore) 'Outline setting changed'
-        Passed "read-only copy of actual $($sourceDll.VersionInfo.ProductVersion) installation and reinstall"
+        Passed "read-only copy of actual $($sourceDll.VersionInfo.ProductVersion) mixed installation and reinstall"
     }
     Write-Output "$passed installer scenarios passed."
 } finally {

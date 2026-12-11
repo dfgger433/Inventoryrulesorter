@@ -5,6 +5,7 @@ using InventoryRuleSorter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NativeSlot = GameAssembly::RecipeItem;
 using NativeResult = GameAssembly::RecipeResult;
+using NativeCategory = GameAssembly::Recipes.RecipeCategory;
 
 namespace SorterTests;
 
@@ -97,6 +98,73 @@ public sealed class MaterialRecipeTests
         Assert.AreEqual(1d, index.Find("fabric")!.Value.Weight);
         foreach (string id in new[] { "weak", "ignored", "tool", "liquid", "repair", "drink", "fruit" })
             Assert.IsNull(index.Find(id), id);
+    }
+
+    [TestMethod]
+    public void VanillaStyleFamiliesFollowBothDirectionsAndStopAtTheWoodScrapsAnchor()
+    {
+        static NativeSlot Input(string id) => new() { specific = true, specificId = id };
+        static NativeSlot Fiber() => new() { quality = new CraftingQuality("foliage") };
+        static Recipe Produces(string id, params NativeSlot[] slots) =>
+            new() { result = new NativeResult { id = id, amount = 1 }, items = slots.ToList(), category = NativeCategory.Utilities };
+
+        var index = GameMaterialRecipes.Build(
+        [
+            ("foliage", null, "material", [new CraftingQuality("foliage")]),
+            ("dryfoliage", null, null, [new CraftingQuality("foliage")]),
+            ("woodscraps", null, "material", [new CraftingQuality("flammable")]),
+            ("woodcube", null, "material", [new CraftingQuality("flammable")]),
+            ("canvas", null, "material", null),
+            ("rope", null, "material", null),
+            ("string", null, "material", null),
+            ("woodpanel", null, "material", null),
+            ("stick", null, "material", null),
+            ("other_fuel", null, "material", [new CraftingQuality("flammable")]),
+        ],
+        [
+            Produces("funguschunk", Input("fungusbase")),
+            Produces("fungusbase", Input("funguschunk")), // Upstream cycle.
+            Produces("foliage", Input("funguschunk")),
+            Produces("canvas", Fiber(), Input("other_fuel")),
+            Produces("rope", Fiber()),
+            Produces("string", Input("rope")),
+            Produces("woodscraps", Fiber()),
+            Produces("woodcube", Input("woodscraps")),
+            Produces("woodpanel", Input("woodcube")),
+            Produces("stick", Input("woodcube")),
+            Produces("campfire", new NativeSlot { quality = new CraftingQuality("flammable") }),
+            Produces("food", Input("funguschunk")),
+        ]);
+        AssertMember("fungusbase", "foliage", -2);
+        AssertMember("funguschunk", "foliage", -1);
+        AssertMember("dryfoliage", "foliage", 0);
+        AssertMember("foliage", "foliage", 0);
+        AssertMember("canvas", "foliage", 1);
+        AssertMember("rope", "foliage", 1);
+        AssertMember("string", "foliage", 2);
+        AssertMember("woodscraps", "woodscraps", 0);
+        AssertMember("woodcube", "woodscraps", 1);
+        AssertMember("woodpanel", "woodscraps", 2);
+        AssertMember("stick", "woodscraps", 2);
+        AssertMember("other_fuel", "other_fuel", 0);
+        AssertMember("campfire", "other_fuel", 0);
+        Assert.IsNull(index.Find("food"));
+
+        var materialRule = new SortRule(RuleKind.MaterialRecipe, descending: true);
+        var profile = new SortProfile([materialRule, new SortRule(RuleKind.Id)]);
+        string[] chain = ["fungusbase", "funguschunk", "foliage", "canvas", "rope", "string", "woodscraps", "woodcube", "stick", "woodpanel"];
+        var input = chain.Reverse().Select(id => Snapshot(id, index.Find(id)!.Value));
+        CollectionAssert.AreEqual(chain, RuleSorter.Sort(input, profile).Select(item => item.Id).ToArray());
+        Assert.AreEqual(OutlinePage.Value(Snapshot("funguschunk", index.Find("funguschunk")!.Value), materialRule, profile),
+            OutlinePage.Value(Snapshot("rope", index.Find("rope")!.Value), materialRule, profile));
+
+        void AssertMember(string id, string family, int steps)
+        {
+            Assert.IsTrue(index.Find(id).HasValue, id);
+            var member = index.Find(id)!.Value;
+            Assert.AreEqual(family, member.Root, id);
+            Assert.AreEqual(steps, member.RecipeSteps, id);
+        }
     }
 
     [TestMethod]

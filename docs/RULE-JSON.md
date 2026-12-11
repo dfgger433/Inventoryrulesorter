@@ -11,7 +11,7 @@
 | `rules/scripts/` | 随规则读取 | 动态 JavaScript，保存为 `.js` 文件并由 JSON 的 `scriptFile` 引用。 |
 | `rule-candidates/` | 打开背包设置时 | **Sort → 规则优先级 → + 添加规则** 中的候选项。选中后会加入窗口草稿，点 **保存更改** 生效。 |
 
-全新安装只启用「视觉同类相邻（JS）」。**+ 添加规则** 支持 `ModName`、`Name`、`Id`、`IdCluster`、`IdSimilarity`、静态 `Group` 和 `VisualSimilarity`。随包与自定义候选都遵循这个范围，随包 JavaScript 仅用于 `VisualSimilarity`。下文列出的规则类型都可手写 JSON 放入 `rules/`，旧版已启用的规则仍可加载。
+全新安装先启用「材料配方分组」，再启用「视觉同类相邻（JS）」。**+ 添加规则** 支持 `ModName`、`Name`、`Id`、`IdCluster`、`IdSimilarity`、静态 `Group`、`MaterialRecipe` 和 `VisualSimilarity`。随包与自定义候选都遵循这个范围，随包 JavaScript 仅用于 `VisualSimilarity`。下文列出的规则类型都可手写 JSON 放入 `rules/`，旧版已启用的规则仍可加载。
 
 设置页保存时会按列表顺序重写启用规则的文件名，并把上一组存到 `rules.bak/`。自定义标签一条一个文件，脚本单独写入 `rules/scripts/`。如果直接编辑启用规则文件，重启游戏读取。编辑候选文件后重新打开设置页即可。
 

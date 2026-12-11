@@ -1,6 +1,6 @@
 # 视觉同类相邻（JS）
 
-**视觉同类相邻（JS）** 是全新安装唯一启用的规则。它用 `classifyItem(item, context)` 按装备、工具、材料和其余物品分组，再由 `score(distance)` 在组内排列物品。原版与模组物品使用相同的分组标准。[默认规则](<../rules/0001.json>) · [默认评分脚本](<../rules/scripts/visual-similarity.js>)
+全新安装先执行材料配方分组，再由 **视觉同类相邻（JS）** 处理前一条规则打平的物品。视觉规则用 `classifyItem(item, context)` 按装备、工具、材料和其余物品分组，再由 `score(distance)` 在组内排列物品。原版与模组物品使用相同的分组标准。[材料配方分组](<MATERIAL-RECIPE.md>) · [默认规则](<../rules/0001.json>) · [默认评分脚本](<../rules/scripts/visual-similarity.js>)
 
 ## 分组顺序
 

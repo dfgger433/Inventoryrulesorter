@@ -2,6 +2,7 @@ extern alias GameAssembly;
 
 global using CraftingQuality = GameAssembly::CraftingQuality;
 global using Recipe = GameAssembly::Recipe;
+global using Recipes = GameAssembly::Recipes;
 using RecipeItem = GameAssembly::RecipeItem;
 using InventoryRuleSorter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;

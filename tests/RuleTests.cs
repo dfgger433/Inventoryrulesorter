@@ -172,21 +172,26 @@ public sealed class RuleTests
     }
 
     [TestMethod]
-    public void FreshInstallLoadsOnlyTheVisualRuleAndMatchesTheBundledScorer()
+    public void FreshInstallLoadsMaterialRecipeBeforeTheBundledVisualScorer()
     {
         string directory = Path.Combine(AppContext.BaseDirectory, "rules");
         var profile = ProfileStore.LoadWithDefaults(directory);
-        var rule = profile.Rules.Single();
-        Assert.AreEqual(RuleKind.VisualSimilarity, rule.Kind);
-        Assert.IsFalse(rule.Descending);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(rule.DisplayName));
+        CollectionAssert.AreEqual(new[] { RuleKind.MaterialRecipe, RuleKind.VisualSimilarity },
+            profile.Rules.Select(rule => rule.Kind).ToArray());
+        var material = profile.Rules[0];
+        var visual = profile.Rules[1];
+        Assert.IsTrue(material.Descending);
+        Assert.IsFalse(visual.Descending);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(visual.DisplayName));
         CollectionAssert.AreEqual(new[] { "材料", "工具", "装备" }, profile.CustomTags.Select(tag => tag.Name).ToArray());
-        Assert.AreEqual("0001.json", Path.GetFileName(Directory.GetFiles(directory, "*.json").Single()));
-        Assert.AreEqual(File.ReadAllText(Path.Combine(directory, "scripts", "visual-similarity.js")), rule.Script);
+        CollectionAssert.AreEquivalent(new[] { "0000-material-recipe.json", "0001.json" },
+            Directory.GetFiles(directory, "*.json").Select(Path.GetFileName).ToArray());
+        Assert.AreEqual(File.ReadAllText(Path.Combine(directory, "scripts", "visual-similarity.js")), visual.Script);
 
         var candidates = InventorySortApi.LoadRuleDirectory(Path.Combine(AppContext.BaseDirectory, "rule-candidates"));
-        var candidate = candidates.Rules.Single(r => r.Kind == RuleKind.VisualSimilarity);
-        Assert.AreEqual(rule.Script, candidate.Script, "Update both standalone rule directories when changing the shipped scorer.");
+        Assert.AreEqual(material.DisplayName, candidates.Rules.Single(rule => rule.Kind == material.Kind).DisplayName);
+        Assert.AreEqual(visual.Script, candidates.Rules.Single(rule => rule.Kind == visual.Kind).Script,
+            "Update both standalone rule directories when changing the shipped scorer.");
     }
 
     [TestMethod]
@@ -206,7 +211,7 @@ public sealed class RuleTests
         Assert.IsTrue(native.HasCustomTag(equipment, "装备"));
         CollectionAssert.AreEqual(expected, RuleSorter.Sort(input, native).ToArray());
         CollectionAssert.AreEqual(new[] { "equipment:hat", "tool:none", "material", "other" },
-            expected.Select(item => OutlinePage.Value(item, native.Rules[0], native)).ToArray());
+            expected.Select(item => OutlinePage.Value(item, native.Rules[1], native)).ToArray());
 
         WithRuleDirectory(directory =>
         {
@@ -231,7 +236,7 @@ public sealed class RuleTests
             var overridden = ProfileStore.LoadWithDefaults(directory);
             Assert.IsFalse(overridden.HasCustomTag(tool, "工具"));
             CollectionAssert.AreEqual(overriddenOrder, RuleSorter.Sort(input, overridden).ToArray());
-            Assert.AreEqual("tool:none", OutlinePage.Value(other, overridden.Rules[0], overridden));
+            Assert.AreEqual("tool:none", OutlinePage.Value(other, overridden.Rules[1], overridden));
             Assert.IsFalse(File.Exists(Path.Combine(directory, "tags", "材料.json")));
             Assert.IsFalse(File.Exists(Path.Combine(directory, "tags", "装备.json")));
         });
@@ -266,7 +271,7 @@ public sealed class RuleTests
         string directory = Path.Combine(AppContext.BaseDirectory, "rule-candidates");
         var bundled = InventorySortApi.LoadRuleDirectory(directory);
         CollectionAssert.AreEquivalent(new[] { RuleKind.ModName, RuleKind.Name, RuleKind.Id, RuleKind.IdCluster,
-            RuleKind.IdSimilarity, RuleKind.Group, RuleKind.VisualSimilarity },
+            RuleKind.IdSimilarity, RuleKind.Group, RuleKind.MaterialRecipe, RuleKind.VisualSimilarity },
             bundled.Rules.Select(rule => rule.Kind).Distinct().ToArray());
         Assert.IsTrue(bundled.Rules.All(rule => !string.IsNullOrWhiteSpace(rule.DisplayName)));
         Assert.IsTrue(bundled.Rules.Where(rule => rule.Kind == RuleKind.Group).SelectMany(rule => rule.Groups)

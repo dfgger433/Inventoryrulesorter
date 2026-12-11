@@ -10,23 +10,26 @@ internal static class GameMaterialRecipes
         IEnumerable<(string Id, string? Category, string? Tags, IEnumerable<CraftingQuality>? Qualities)> definitions,
         IEnumerable<Recipe> recipes)
     {
-        var materials = new HashSet<string>(StringComparer.Ordinal);
+        var declaredMaterials = new HashSet<string>(StringComparer.Ordinal);
+        var fiber = new HashSet<string>(StringComparer.Ordinal);
         var byQuality = new Dictionary<string, List<(string Id, float Amount)>>(StringComparer.Ordinal);
         foreach (var (id, category, tags, qualities) in definitions)
         {
             if (string.IsNullOrWhiteSpace(id)) continue;
             if (string.Equals(category?.Trim(), "material", StringComparison.OrdinalIgnoreCase) ||
                 tags?.Split(',').Any(tag => string.Equals(tag.Trim(), "material", StringComparison.OrdinalIgnoreCase)) == true)
-                materials.Add(id);
+                declaredMaterials.Add(id);
             if (qualities == null) continue;
             foreach (var quality in qualities)
             {
                 if (string.IsNullOrEmpty(quality?.id)) continue;
+                if (quality.id == "foliage" && quality.amount > 0) fiber.Add(id);
                 if (!byQuality.TryGetValue(quality.id, out var entries)) byQuality.Add(quality.id, entries = new());
                 entries.Add((id, quality.amount));
             }
         }
 
+        var materials = new HashSet<string>(declaredMaterials, StringComparer.Ordinal);
         var graph = new List<MaterialRecipeIndex.Recipe>();
         foreach (var recipe in recipes)
         {
@@ -52,8 +55,15 @@ internal static class GameMaterialRecipes
                     materials.UnionWith(ids);
                     slots.Add(ids);
                 }
-            graph.Add(new(recipe.result.id, recipe.result.amount, slots));
+            bool materialOutput = declaredMaterials.Contains(recipe.result.id) || recipe.category == Recipes.RecipeCategory.Materials;
+            graph.Add(new(recipe.result.id, recipe.result.amount, slots, materialOutput));
         }
-        return new MaterialRecipeIndex(materials, graph);
+
+        // Fiber is a crafting quality with interchangeable providers. Wood scraps start a separate
+        // family even though the vanilla game also allows crafting them from fiber.
+        var anchors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (fiber.Count > 0) anchors.Add("foliage", fiber.ToArray());
+        if (materials.Contains("woodscraps")) anchors.Add("woodscraps", new[] { "woodscraps" });
+        return new MaterialRecipeIndex(materials, graph, anchors);
     }
 }

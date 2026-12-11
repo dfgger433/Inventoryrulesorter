@@ -15,23 +15,29 @@ foreach ($file in 'CasualtiesUnknown_Data/Managed/Assembly-CSharp.dll', 'BepInEx
 }
 if ($Build) { & (Join-Path $PSScriptRoot 'Build.ps1') -GameRoot $GameRoot -Configuration $Configuration }
 if (Get-Process -Name CasualtiesUnknown -ErrorAction SilentlyContinue) { throw 'Close the game before installation.' }
-foreach ($file in 'InventoryRuleSorter.dll', 'rules/0001.json', 'rules/scripts/visual-similarity.js', 'rule-candidates/visual-similarity.json') {
+foreach ($file in 'InventoryRuleSorter.dll', 'rules/0000-material-recipe.json', 'rules/0001.json', 'rules/scripts/visual-similarity.js',
+    'rule-candidates/material-recipe.json', 'rule-candidates/visual-similarity.json') {
     if (!(Test-Path -LiteralPath (Join-Path $source $file) -PathType Leaf)) { throw "Missing package file $file in $source. Run Build.ps1 or pass -Build." }
 }
 $activeDir = Join-Path $destination 'rules'
 $hasSavedRules = Test-Path -LiteralPath $activeDir -PathType Container
-# From 0.7.0 on, even a stock-looking stage list may be a deliberate player selection.
 # FileVersion is 1.0.0.0 in historical builds; ProductVersion contains the actual SemVer.
 $previousDll = Join-Path $destination 'InventoryRuleSorter.dll'
 $migrateLegacyProfile = ![IO.File]::Exists($previousDll)
+$version = $null
 if (!$migrateLegacyProfile) {
     $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($previousDll).ProductVersion
     $migrateLegacyProfile = $version -match '^(\d+\.\d+\.\d+)(?:[.+-]|$)' -and [version]$Matches[1] -lt [version]'0.7.0'
 }
 $stockVisual = Join-Path $source 'rules/scripts/visual-similarity.js'
 $stockVisualRule = Join-Path $source 'rules/0001.json'
-if (@(Get-ChildItem -LiteralPath (Join-Path $source 'rules') -Filter '*.json' -File).Count -ne 1 -or
-    (Get-Content -Raw -LiteralPath $stockVisualRule | ConvertFrom-Json).kind -ne 'VisualSimilarity') { throw 'Rebuild the package with the single visual default.' }
+$stockMaterialRule = Join-Path $source 'rules/0000-material-recipe.json'
+$activeMaterialRule = Join-Path $activeDir '0000-material-recipe.json'
+if (@(Get-ChildItem -LiteralPath (Join-Path $source 'rules') -Filter '*.json' -File).Count -ne 2 -or
+    (Get-Content -Raw -LiteralPath $stockMaterialRule | ConvertFrom-Json).kind -cne 'MaterialRecipe' -or
+    (Get-Content -Raw -LiteralPath $stockVisualRule | ConvertFrom-Json).kind -cne 'VisualSimilarity') {
+    throw 'Rebuild the package with MaterialRecipe and VisualSimilarity as the only default rules.'
+}
 
 # Fingerprints include the complete JS (including the layout in both historical graph versions).
 # The package and Save() can use different line endings or omit the final newline.
@@ -81,7 +87,6 @@ $retiredCandidates = @{
     '0025.json' = '99AB01B22CFF10020AC958A96F545308F9D9BA6EEA85EF07CB3A712D1985941B'
     '0026.json' = '204BE7DA76B440EFFACCEBC61356839CC298F5C47327295005642507B659445A', '9DB16086A42CFD92CEA70E96D675B4ABAC52A2C779D8623B1EA9B26EBE6CB516'
     '0027.json' = '066394246092217C2C5041655DAE666A73D2A4C7573109CBEEF3DBB1D9D145C0'
-    'material-recipe.json' = '7BC4F370B4E28DA4BE03DB0D7BE2D438347CDB0A0F2F66C4D34BED460B3F3D89'
 }
 $retiredScripts = @{
     'scripts/cutting-and-hammering.js' = '1CFAD447CB4DFD72AF50360F51105A786C0A9C8DED1CE10631C0FB308EA659AB'
@@ -138,6 +143,24 @@ function Resolve-ScriptFile([string]$directory, [string]$relative) {
         if ($path.StartsWith($directory + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { return $path }
     }
 }
+# Match only the 0.8.0 single-stage default, including an unchanged profile saved by the editor.
+# Keep this list separate from the older scorer hashes used for in-place script updates.
+function Test-VisualOnly080($doc) {
+    if ($doc.Count -ne 4 -or @($doc.Keys | Where-Object { $_ -cnotin 'name', 'kind', 'descending', 'scriptFile' }).Count -ne 0 -or
+        $doc.name -cne '视觉同类相邻（JS）' -or $doc.kind -cne 'VisualSimilarity' -or
+        $doc.descending -isnot [bool] -or $doc.descending -or $doc.scriptFile -isnot [string] -or
+        $doc.scriptFile -cnotmatch '^scripts[\\/](?:visual-similarity(?:-(?:[2-9]|[1-9][0-9]+))?|[0-9]{4,})\.js\z') { return $false }
+    $path = Resolve-ScriptFile $activeDir $doc.scriptFile
+    return $path -and [IO.File]::Exists($path) -and (Get-TextHash ([IO.File]::ReadAllText($path))) -in @(
+        '0BA296E9F583DE68180150E21151DC4AEFA87BB1C37A709AF8A691D2404CE5EA', # 0.8.0 archive
+        '496E8330E9D6A41F9BDE9F852A4051201B0BAFDC8C2445CA4A80BCCEC944159B'  # final 0.8.0 build
+    )
+}
+$restoreMaterial = $version -match '^0\.8\.0(?:\+[^+]+)?\z' -and $active.Count -eq 1 -and
+    [IO.Directory]::GetFiles($activeDir, '*.json').Length -eq 1 -and
+    [StringComparer]::OrdinalIgnoreCase.Compare('0000-material-recipe.json', [IO.Path]::GetFileName($active[0].Path)) -lt 0 -and
+    !(Test-Path -LiteralPath $activeMaterialRule) -and (Test-VisualOnly080 $active[0].Doc)
+
 # References can occur inside a group, a per-tag file or legacy tags/definitions.json.
 function Get-References($node, [string]$directory) {
     if ($node -is [Collections.IDictionary]) {
@@ -233,6 +256,9 @@ if ($seedVisual) {
     }
     $changes[$script] = [IO.File]::ReadAllBytes($stockVisual)
     $changes[(Join-Path $activeDir '0001.json')] = [Text.Encoding]::UTF8.GetBytes($json.Replace('scripts/visual-similarity.js', $relative))
+}
+if ($seedVisual -or $restoreMaterial) {
+    $changes[$activeMaterialRule] = [IO.File]::ReadAllBytes($stockMaterialRule)
 }
 foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse) {
     $relative = [IO.Path]::GetRelativePath($source, $file.FullName)
