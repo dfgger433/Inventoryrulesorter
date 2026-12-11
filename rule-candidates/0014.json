@@ -4,11 +4,11 @@
   "groups": [
     {
       "name": "有电池",
-      "script": "return matches(\"HasBattery\", \"true\");"
+      "match": { "HasBattery": ["true"] }
     },
     {
       "name": "无电池",
-      "script": "return matches(\"HasBattery\", \"false\");"
+      "match": { "HasBattery": ["false"] }
     }
   ]
 }

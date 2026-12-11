@@ -19,14 +19,16 @@ internal sealed class CustomTagMatcher
         foreach (var tag in profile.CustomTags)
             if (!tags.TryAdd(tag.Name, new Plan($"custom:{tag.Name}", tag)))
                 throw new ArgumentException($"Duplicate custom tag '{tag.Name}'.");
+        foreach (var tag in BuiltInTags.Definitions)
+            if (!tags.ContainsKey(tag.Name)) tags.Add(tag.Name, new Plan($"custom:{tag.Name}", tag));
         foreach (var rule in profile.Rules)
             foreach (var group in rule.Groups)
                 if (!groups.ContainsKey(group))
                     groups.Add(group, new Plan($"rulegroup:{rule.DisplayName ?? "(unnamed)"}/{group.Name}"));
 
         var rules = profile.Rules.Where(r => r.DisplayName != null).ToLookup(r => r.DisplayName!, Names);
-        foreach (var tag in profile.CustomTags)
-            if (tag.Condition != null) BindScript(tags[tag.Name], tag.Condition, rules);
+        foreach (var plan in tags.Values)
+            if (plan.Tag?.Condition is { } condition) BindScript(plan, condition, rules);
         Func<ItemInfo, string, bool> deferredTags = (item, name) => tags.TryGetValue(name, out var tag) && Resolve(tag, item, true);
         foreach (var pair in groups)
         {
@@ -68,7 +70,9 @@ internal sealed class CustomTagMatcher
             }
             else predicates.Add(reference, Bind(plan, reference, rules));
         }
-        plan.Body = (item, defer) => condition.Evaluate(reference => predicates[reference](item, defer));
+        // A standard JS function can read any field, including the state of individual stacks.
+        if (condition.UsesItemSnapshot) plan.Uses |= Inputs.Runtime;
+        plan.Body = (item, defer) => condition.Evaluate(item, reference => predicates[reference](item, defer));
     }
 
     private Predicate Bind(Plan plan, string reference, ILookup<string, SortRule> rules)
@@ -226,7 +230,7 @@ internal sealed class CustomTagMatcher
     private sealed class Plan
     {
         internal readonly string Name;
-        private readonly CustomTag? tag;
+        internal readonly CustomTag? Tag;
         internal Predicate? Body;
         internal readonly List<Plan> Dependencies = new();
         internal Inputs Uses;
@@ -235,7 +239,7 @@ internal sealed class CustomTagMatcher
         private readonly ConditionalWeakTable<ItemInfo, object> snapshots = new();
         private readonly ConcurrentDictionary<string, (ItemInfo Item, bool Result)> definitions = new(Names);
 
-        internal Plan(string name, CustomTag? tag = null) { Name = name; this.tag = tag; }
+        internal Plan(string name, CustomTag? tag = null) { Name = name; Tag = tag; }
 
         private bool CanReuseId(ItemInfo item) => (Uses & Inputs.Runtime) == 0 && item.Id.Length != 0
             && ((Uses & Inputs.Role) == 0 || item.CraftingRoles.HasValue);
@@ -257,7 +261,7 @@ internal sealed class CustomTagMatcher
 
         internal bool TryGet(ItemInfo item, out bool value)
         {
-            value = tag != null && tag.Contains(item.Id);
+            value = Tag != null && Tag.Contains(item.Id);
             if (value || Body == null) return true;
             if (snapshots.TryGetValue(item, out var saved)) { value = saved == Yes; return true; }
             if (!CanReuseId(item) || !definitions.TryGetValue(item.Id, out var entry) || !SameDefinition(item, entry.Item)) return false;

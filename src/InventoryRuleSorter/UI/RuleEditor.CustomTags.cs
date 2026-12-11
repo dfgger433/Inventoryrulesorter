@@ -8,12 +8,27 @@ namespace InventoryRuleSorter;
 
 internal sealed partial class RuleEditor
 {
-    private const string ToolsTagScript = "return (quality(\"cutting\") || quality(\"hammering\"))\n    && role(\"tool\") && !role(\"material\");";
-    private const string MaterialsTagScript = "return hasQuality() && role(\"material\") && !role(\"tool\");";
+    private const string ToolsTagScript = """
+        function matches(item, context) {
+            const names = Object.keys(item.qualities).map(name => name.toLowerCase());
+            const cutsOrHammers = names.includes('cutting') || names.includes('hammering');
+            return cutsOrHammers
+                && item.roles.includes('tool')
+                && !item.roles.includes('material');
+        }
+        """;
+    private const string MaterialsTagScript = """
+        function matches(item, context) {
+            return Object.keys(item.qualities).length > 0
+                && item.roles.includes('material')
+                && !item.roles.includes('tool');
+        }
+        """;
     private static readonly char[] TagLineBreaks = { '\r', '\n' };
     private int tagIndex = -1;
     private bool creatingTag, editingTagScript, confirmTagRemoval;
     private string tagName = string.Empty, tagIdsText = string.Empty, initialTagIds = string.Empty, tagScript = string.Empty;
+    private string initialTagScript = string.Empty;
     private Vector2 tagListScroll, tagIdsScroll, tagScriptScroll;
     private readonly GUIContent tagTextContent = new();
     private GUIStyle? measuredTagStyle;
@@ -33,13 +48,13 @@ internal sealed partial class RuleEditor
         CustomTag? tag = index < 0 ? null : customTags[index];
         tagName = tag?.Name ?? string.Empty;
         tagIdsText = initialTagIds = tag == null ? string.Empty : string.Join("\n", tag.ItemIds);
-        tagScript = tag?.Condition?.Script ?? string.Empty;
+        tagScript = initialTagScript = tag?.Condition is { } condition ? condition.EditorSource : string.Empty;
         tagIdsScroll = tagScriptScroll = Vector2.zero;
         error = null;
     }
 
     private bool TagHasEdits => tagIdsText != initialTagIds || tagName != (tagIndex < 0 ? string.Empty : customTags[tagIndex].Name) ||
-        tagScript != (tagIndex < 0 ? string.Empty : customTags[tagIndex].Condition?.Script ?? string.Empty);
+        tagScript != initialTagScript;
 
     private void DrawCustomTagsPage()
     {
@@ -76,15 +91,24 @@ internal sealed partial class RuleEditor
             return;
         }
 
+        CustomTag? builtIn = creatingTag ? null : BuiltInTags.Find(customTags[tagIndex].Name);
         GUI.Label(new Rect(283, 83, 310, 27), creatingTag ? T("New tag", "新建标签") : T("Edit tag", "编辑标签"), theme.Heading);
-        if (!creatingTag && theme.Click(new Rect(660, 82, 141, 26), confirmTagRemoval ? T("Confirm removal", "确认移除") : T("Remove tag", "移除标签")) && RequestTagRemoval())
+        string removeLabel = builtIn == null
+            ? (confirmTagRemoval ? T("Confirm removal", "确认移除") : T("Remove tag", "移除标签"))
+            : (confirmTagRemoval ? T("Confirm reset", "确认恢复") : T("Reset to default", "恢复默认"));
+        if (!creatingTag && theme.Click(new Rect(660, 82, 141, 26), removeLabel,
+            enabled: builtIn == null || !ReferenceEquals(builtIn, customTags[tagIndex])) && RequestTagRemoval(builtIn))
         {
             GUI.FocusControl(null);
             return;
         }
         GUI.Label(new Rect(283, 117, 65, 27), T("Name", "名称"), theme.Body);
-        GUI.SetNextControlName("irs-tag-name");
-        UpdateTagText(ref tagName, GUI.TextField(new Rect(349, 117, 452, 27), tagName, theme.TextField));
+        if (builtIn == null)
+        {
+            GUI.SetNextControlName("irs-tag-name");
+            UpdateTagText(ref tagName, GUI.TextField(new Rect(349, 117, 452, 27), tagName, theme.TextField));
+        }
+        else GUI.Label(new Rect(349, 117, 452, 27), tagName, theme.Body);
         if (theme.Click(new Rect(283, 154, 251, 28), T("Item IDs", "静态物品 ID"), selected: !editingTagScript))
         { editingTagScript = false; GUI.FocusControl(null); }
         if (theme.Click(new Rect(540, 154, 261, 28), "JavaScript", selected: editingTagScript))
@@ -92,18 +116,11 @@ internal sealed partial class RuleEditor
 
         if (editingTagScript)
         {
-            GUI.Label(new Rect(283, 184, 518, 34), T("For unlisted items, return true to include them. Leave blank for IDs only.", "物品不在静态列表中时，脚本返回 true 即匹配。留空表示仅匹配静态 ID。"), theme.Hint);
-            DrawBuilderButtons(new Rect(283, 219, 518, 26), tagScript, generated =>
-            {
-                UpdateTagText(ref tagScript, generated); tagScriptScroll = Vector2.zero;
-            });
-            string code = BlockGraphFile.Executable(tagScript);
-            string edited = code;
-            DrawTagTextArea(new Rect(283, 250, 518, 109), ref edited, ref tagScriptScroll, "irs-tag-js");
-            if (edited != code) UpdateTagText(ref tagScript, edited);
+            GUI.Label(new Rect(283, 184, 518, 34), T("matches(item, context) checks unlisted items. Leave blank for IDs only.", "未列出的物品由 matches(item, context) 判断；留空则只匹配静态 ID。"), theme.Hint);
+            DrawTagTextArea(new Rect(283, 219, 518, 140), ref tagScript, ref tagScriptScroll, "irs-tag-js");
             GUI.Label(new Rect(283, 367, 150, 28), T("Script examples", "脚本示例"), theme.Body);
-            bool tools = theme.Click(new Rect(440, 367, 176, 28), T("Tools", "工具"), tooltip: T("Replace the script with the tools example.", "用工具示例替换当前脚本。"));
-            bool materials = theme.Click(new Rect(622, 367, 179, 28), T("Materials", "材料"), tooltip: T("Replace the script with the materials example.", "用材料示例替换当前脚本。"));
+            bool tools = theme.Click(new Rect(440, 367, 176, 28), T("Recipe tools", "配方工具"), tooltip: T("Replace the script with the recipe tools example.", "用配方工具示例替换当前脚本。"));
+            bool materials = theme.Click(new Rect(622, 367, 179, 28), T("Recipe materials", "配方材料"), tooltip: T("Replace the script with the recipe materials example.", "用配方材料示例替换当前脚本。"));
             if (tools || materials)
             {
                 GUI.FocusControl(null);
@@ -168,12 +185,12 @@ internal sealed partial class RuleEditor
             return false;
         }
         CustomTag? original = creatingTag ? null : customTags[tagIndex];
-        if (original != null && !KeyComparer.Equals(original.Name, name) && ScriptBlocksTagChange(original.Name)) return false;
+        if (original != null && !KeyComparer.Equals(original.Name, name) && ScriptReferencesTag(original.Name)) return false;
 
         DynamicTagCondition? condition;
         try
         {
-            condition = string.IsNullOrWhiteSpace(tagScript) ? null : original?.Condition?.Script == tagScript ? original.Condition : new DynamicTagCondition(tagScript);
+            condition = tagScript == initialTagScript ? original?.Condition : string.IsNullOrWhiteSpace(tagScript) ? null : DynamicTagCondition.FromJavaScript(tagScript);
         }
         catch (Exception ex) when (ex is ArgumentException || ex is FormatException)
         {
@@ -200,7 +217,7 @@ internal sealed partial class RuleEditor
         return true;
     }
 
-    private bool ScriptBlocksTagChange(string name)
+    private bool ScriptReferencesTag(string name)
     {
         string reference = "custom:" + name;
         bool UsesTag(DynamicTagCondition? script) => script?.References.Contains(reference, KeyComparer) == true;
@@ -222,8 +239,16 @@ internal sealed partial class RuleEditor
         return false;
     }
 
-    private bool RequestTagRemoval()
+    private bool RequestTagRemoval(CustomTag? builtIn)
     {
+        if (builtIn != null)
+        {
+            if (!confirmTagRemoval) { confirmTagRemoval = true; error = null; return false; }
+            customTags[tagIndex] = builtIn;
+            SelectTag(tagIndex);
+            return true;
+        }
+
         string name = customTags[tagIndex].Name;
         SortRule? rule = rules.Find(r => r.Kind == RuleKind.Group && r.Groups.Any(g => ReferencesTag(g, name)));
         if (rule != null)
@@ -231,7 +256,7 @@ internal sealed partial class RuleEditor
             error = T($"Remove the reference to ‘{name}’ from rule ‘{DisplayName(rule)}’ first.", $"请先从规则“{DisplayName(rule)}”移除对“{name}”的引用。");
             return false;
         }
-        if (ScriptBlocksTagChange(name)) return false;
+        if (ScriptReferencesTag(name)) return false;
         if (!confirmTagRemoval) { confirmTagRemoval = true; error = null; return false; }
         customTags.RemoveAt(tagIndex);
         SelectTag(Math.Min(tagIndex, customTags.Count - 1));

@@ -70,10 +70,18 @@ public sealed class DynamicTagTests
     [TestMethod]
     public void NamedRuleReferenceAndDynamicFiltersSurviveRoundTrip()
     {
-        const string subgroupScript = "return quality('hammering') || group('Spare parts');";
+        const string subgroupScript = """
+            function matches(item, context) {
+                return 'hammering' in item.qualities || context.group('Spare parts');
+            }
+            """;
         var eligible = new SortRule(new[] { Group("Blades", RuleMatchField.Quality, "cutting"),
             new RuleGroup("Hammers", new DynamicTagCondition(subgroupScript)) }, displayName: "Workshop");
-        const string script = "return rule('Workshop') && role('tool') && !group('Blocked');";
+        const string script = """
+            function matches(item, context) {
+                return context.rule('Workshop') && item.roles.includes('tool') && !context.group('Blocked');
+            }
+            """;
         var selected = Dynamic("Selected", script, "manual");
         var profile = new SortProfile(new[] { Prioritize("Selected"), eligible }, new[] {
             selected, new CustomTag("Blocked", new[] { "banned_blade" }), new CustomTag("Spare parts", new[] { "spare" }) });

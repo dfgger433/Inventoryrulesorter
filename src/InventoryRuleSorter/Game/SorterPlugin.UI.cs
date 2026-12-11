@@ -23,7 +23,7 @@ internal sealed partial class SorterPlugin
     private void SetupUi()
     {
         string root = Path.GetDirectoryName(Info.Location)!;
-        editor = new RuleEditor(root, SaveProfile, message => Logger.LogWarning(message));
+        editor = new RuleEditor(root, SaveProfile, message => Logger.LogWarning(message), enabled => groupOutlines!.Value = enabled);
         activeEditor = editor;
         harmony!.Patch(AccessTools.Method(typeof(PlayerCamera), nameof(PlayerCamera.HandleInput)),
             prefix: new HarmonyMethod(typeof(SorterPlugin), nameof(AllowPlayerInput)));
@@ -101,14 +101,21 @@ internal sealed partial class SorterPlugin
         IReadOnlyList<SortRule> candidates = Array.Empty<SortRule>();
         try
         {
-            candidates = ProfileStore.ReadRuleFiles(candidateDirectory);
+            candidates = ProfileStore.ReadRuleFiles(candidateDirectory).Where(IsSupportedCandidate).ToArray();
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is InvalidDataException)
         {
             Logger.LogWarning($"Could not load rule candidates from {candidateDirectory}. {error.Message}");
         }
-        editor?.Open(InventorySortApi.CurrentProfile, candidates, GameItemCatalog.GetItems(), chinese);
+        editor?.Open(InventorySortApi.CurrentProfile, candidates, GameItemCatalog.GetItems(), chinese, showGroupOutlines: ShowGroupOutlines);
     }
+
+    private static bool IsSupportedCandidate(SortRule rule) => rule.Kind switch
+    {
+        RuleKind.ModName or RuleKind.Name or RuleKind.Id or RuleKind.IdCluster or RuleKind.IdSimilarity or RuleKind.VisualSimilarity => true,
+        RuleKind.Group => rule.Groups.All(group => group.Condition == null),
+        _ => false
+    };
 
 #if INCLUDE_SORT_PREVIEW
     private void OpenPreview()
@@ -117,8 +124,8 @@ internal sealed partial class SorterPlugin
         preview?.Open();
     }
 
-    private IReadOnlyList<SortPreviewEntry> ReadSortedPreview() => InventorySortApi.Sort(GameItemCatalog.GetItems())
-        .Select(item => new SortPreviewEntry(item.Id, item.Name, ReadIcon(item),
+    private IReadOnlyList<SortPreviewEntry> ReadSortedPreview(SortProfile profile) => InventorySortApi.Sort(GameItemCatalog.GetItems(), profile)
+        .Select(item => new SortPreviewEntry(item, ReadIcon(item),
             $"{item.ModName}  /  {item.Category}  /  {item.EquipmentSlot}")).ToArray();
 
     private Sprite? ReadIcon(ItemInfo item)
@@ -147,6 +154,7 @@ internal sealed partial class SorterPlugin
     private void OnDestroy()
     {
         harmony?.UnpatchSelf();
+        groupOutlines = null;
         editor?.Dispose();
         if (ReferenceEquals(activeEditor, editor)) activeEditor = null;
         if (inputShield) Destroy(inputShield);

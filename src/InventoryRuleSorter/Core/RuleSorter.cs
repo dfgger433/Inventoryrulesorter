@@ -39,7 +39,7 @@ namespace InventoryRuleSorter
             var entries = items.Select(item => (Item: item, Info: projection(item)
                 ?? throw new ArgumentException("Every item must have metadata.", nameof(projection))));
             IComparer<ItemInfo> comparer;
-            if (profile.IdClusterStage >= 0)
+            if (profile.NeedsInputOrder)
             {
                 // Capture the caller's order before any comparisons. Projections may read live game state.
                 var snapshot = entries.ToArray();
@@ -52,8 +52,9 @@ namespace InventoryRuleSorter
         }
 
         /// <summary>Creates a comparer for external use with caller-defined sorting and tie-breakers.</summary>
-        /// <remarks>Without a reference sequence, IdCluster orders clusters by ID. Supply the input order
-        /// to the two-argument overload to reproduce the cluster order used by Sort.</remarks>
+        /// <remarks>Without a reference sequence, IdCluster and IdSimilarity use case-insensitive ID order.
+        /// Supply the input snapshots to the two-argument overload to reproduce Sort's contextual ranks.
+        /// Without them VisualSimilarity contributes no ordering.</remarks>
         /// <param name="profile">The rules to capture in the comparer.</param>
         /// <returns>A comparer that returns zero for ties and places missing values after known values in either direction.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
@@ -65,7 +66,7 @@ namespace InventoryRuleSorter
             return Comparer<ItemInfo>.Create((left, right) => Compare(left, right, profile, profile.Rules.Count));
         }
 
-        /// <summary>Creates a comparer with first-seen ID cluster ranks for a particular input order.</summary>
+        /// <summary>Captures first-seen or similarity-based ID cluster ranks for a particular input order.</summary>
         /// <param name="profile">The ordered sorting stages.</param>
         /// <param name="inputOrder">The metadata in its original order. Within each prefix tie, IDs absent
         /// from this sequence follow the ranked IDs in ID order. Missing IDs always come last.</param>
@@ -74,29 +75,57 @@ namespace InventoryRuleSorter
         {
             if (profile is null) throw new ArgumentNullException(nameof(profile));
             if (inputOrder is null) throw new ArgumentNullException(nameof(inputOrder));
-            int stage = profile.IdClusterStage;
-            if (stage < 0) return CreateComparer(profile);
-
-            // Items enter the same rank table exactly when all preceding stages compare equal.
-            // Subsequent IdCluster stages only see ties with an already equal ID.
-            var prefix = Comparer<ItemInfo>.Create((a, b) => Compare(a, b, profile, stage));
-            var clusters = new SortedDictionary<ItemInfo, Dictionary<string, int>>(prefix);
-            foreach (ItemInfo item in inputOrder)
+            if (!profile.NeedsInputOrder) return CreateComparer(profile);
+            var items = inputOrder.ToArray();
+            if (Array.Exists(items, item => item == null))
+                throw new ArgumentException("Every item must have metadata.", nameof(inputOrder));
+            var stages = new Comparison<ItemInfo>?[profile.Rules.Count];
+            bool idsRanked = false;
+            for (int i = 0; i < stages.Length; i++)
             {
-                if (item == null) throw new ArgumentException("Every item must have metadata.", nameof(inputOrder));
-                if (string.IsNullOrWhiteSpace(item.Id)) continue;
-                if (!clusters.TryGetValue(item, out var ranks))
+                var rule = profile.Rules[i];
+                if (rule.Kind != RuleKind.VisualSimilarity && (!rule.UsesIdRanks || idsRanked)) continue;
+                int prefixLength = i;
+                var prefix = Comparer<ItemInfo>.Create((a, b) => Compare(a, b, profile, prefixLength, stages));
+                // GroupBy would need hashes consistent with arbitrary earlier stages.
+                var ties = new SortedDictionary<ItemInfo, List<ItemInfo>>(prefix);
+                foreach (var item in items)
                 {
-                    ranks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                    clusters.Add(item, ranks);
+                    if (!ties.TryGetValue(item, out var group)) ties.Add(item, group = new List<ItemInfo>());
+                    group.Add(item);
                 }
-                ranks.TryAdd(item.Id, ranks.Count);
+                if (rule.Kind == RuleKind.VisualSimilarity)
+                {
+                    var ranks = new Dictionary<ItemInfo, (VisualClassification Group, int Path)>();
+                    foreach (var group in ties.Values) VisualPath.Rank(group, rule.Distance!, profile, ranks);
+                    stages[i] = (a, b) =>
+                    {
+                        if (!ranks.TryGetValue(a, out var left)) left = (VisualClassification.From(a, rule.Distance, profile), int.MaxValue);
+                        if (!ranks.TryGetValue(b, out var right)) right = (VisualClassification.From(b, rule.Distance, profile), int.MaxValue);
+                        int order = left.Group.CompareTo(right.Group);
+                        return order != 0 ? order : CompareRank(left.Path, right.Path, rule.Descending);
+                    };
+                }
+                else
+                {
+                    var clusters = new SortedDictionary<ItemInfo, Dictionary<string, int>>(prefix);
+                    foreach (var pair in ties)
+                    {
+                        var ranks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var item in pair.Value)
+                            if (!string.IsNullOrWhiteSpace(item.Id)) ranks.TryAdd(item.Id, ranks.Count);
+                        if (rule.Kind == RuleKind.IdSimilarity) IdSimilarityRanks.Reorder(ranks);
+                        clusters.Add(pair.Key, ranks);
+                    }
+                    stages[i] = (a, b) => CompareCluster(a, b, rule.Descending, clusters);
+                    idsRanked = true;
+                }
             }
-            return Comparer<ItemInfo>.Create((a, b) => Compare(a, b, profile, profile.Rules.Count, clusters));
+            return Comparer<ItemInfo>.Create((a, b) => Compare(a, b, profile, stages.Length, stages));
         }
 
         private static int Compare(ItemInfo? left, ItemInfo? right, SortProfile profile, int stageCount,
-            SortedDictionary<ItemInfo, Dictionary<string, int>>? clusters = null)
+            Comparison<ItemInfo>?[]? stages = null)
         {
             if (ReferenceEquals(left, right))
                 return 0;
@@ -108,8 +137,9 @@ namespace InventoryRuleSorter
             for (int i = 0; i < stageCount; i++)
             {
                 var rule = profile.Rules[i];
-                int comparison = rule.Kind == RuleKind.IdCluster
-                    ? CompareCluster(left, right, rule.Descending, clusters)
+                int comparison = stages?[i] is Comparison<ItemInfo> captured ? captured(left, right)
+                    : rule.UsesIdRanks ? CompareCluster(left, right, rule.Descending, null)
+                    : rule.Kind == RuleKind.VisualSimilarity ? 0
                     : CompareRule(left, right, rule, profile);
                 if (comparison != 0)
                     return comparison;
@@ -141,6 +171,10 @@ namespace InventoryRuleSorter
                 RuleKind.LiquidTotal => CompareNumber(left.LiquidTotal, right.LiquidTotal, descending),
                 RuleKind.LiquidCapacity => CompareNumber(left.LiquidCapacity, right.LiquidCapacity, descending),
                 RuleKind.LiquidContents => CompareLiquidContents(left, right, descending),
+                RuleKind.MaterialRecipe => MaterialFamily.Compare(left.MaterialGrouping, right.MaterialGrouping, rule),
+                RuleKind.ContainerGroup => left.IsContainer != right.IsContainer ? right.IsContainer.CompareTo(left.IsContainer) :
+                    left.IsContainer ? CompareNumber(left.ContainerCapacity, right.ContainerCapacity, descending) : 0,
+                RuleKind.LiquidContainerGroup => CompareLiquidContainers(left, right, descending),
                 _ => throw new InvalidOperationException("Unknown inventory sort rule kind.")
             };
         }
@@ -160,6 +194,16 @@ namespace InventoryRuleSorter
                 if (order != 0) return order;
             }
             return descending ? ids.Compare(right.Id, left.Id) : ids.Compare(left.Id, right.Id);
+        }
+
+        private static int CompareLiquidContainers(ItemInfo left, ItemInfo right, bool descending)
+        {
+            if (left.IsLiquidContainer != right.IsLiquidContainer) return right.IsLiquidContainer.CompareTo(left.IsLiquidContainer);
+            if (!left.IsLiquidContainer) return 0;
+            int capacity = CompareNumber(left.LiquidCapacity, right.LiquidCapacity, descending);
+            if (capacity != 0) return capacity;
+            int amount = CompareNumber(left.LiquidTotal, right.LiquidTotal, descending);
+            return amount != 0 ? amount : CompareIds(left.LiquidTypeIds, right.LiquidTypeIds);
         }
 
         private static int CompareLiquidContents(ItemInfo left, ItemInfo right, bool descending)

@@ -6,16 +6,17 @@ namespace InventoryRuleSorter;
 // The preview callback supplies these rows in engine sort order.
 internal sealed class SortPreviewEntry
 {
-    internal SortPreviewEntry(string id, string name, Sprite? icon = null, string? metadata = null)
+    internal ItemInfo Item { get; }
+
+    internal SortPreviewEntry(ItemInfo item, Sprite? icon, string? metadata)
     {
-        Id = id;
-        Name = name;
+        Item = item;
         Icon = icon;
         Metadata = metadata;
     }
 
-    internal string Id { get; }
-    internal string Name { get; }
+    internal string Id => Item.Id;
+    internal string Name => Item.Name;
     internal Sprite? Icon { get; }
     internal string? Metadata { get; }
 }

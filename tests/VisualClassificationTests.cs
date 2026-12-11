@@ -26,38 +26,52 @@ public sealed class VisualClassificationTests
         // The native makeshiftdiggingtool and flimsyknife definitions have category "custom" and tag "tool".
         Assert.AreEqual("tool:multi:2", VisualClassification.GetKey(Item("makeshiftdiggingtool", "custom", tags: [" Tool "], qualities: ["hammering", "cutting"])));
         Assert.AreEqual("tool:single:cutting", VisualClassification.GetKey(Item("flimsyknife", "custom", tags: ["tool"], qualities: [" CUTTING ", "cutting"])));
-        Assert.AreEqual("tool:single:hammering", VisualClassification.GetKey(Item("scraptube", qualities: ["hammering"])));
-        Assert.AreEqual("tool:single:firestarter", VisualClassification.GetKey(Item("torch", "utility", qualities: ["firestarter"])));
+        Assert.AreEqual("other", VisualClassification.GetKey(Item("scraptube", tags: ["material"], qualities: ["hammering"])));
+        Assert.AreEqual("other", VisualClassification.GetKey(Item("torch", "utility", qualities: ["firestarter"])));
         Assert.AreEqual("equipment:hat", VisualClassification.GetKey(Item("gear-tool", "tool", " Hat ", qualities: ["cutting"])));
         Assert.AreEqual("tool:single:mod:polish", VisualClassification.GetKey(Item("custom1", " TOOL ", qualities: [" MOD:Polish "])));
-        Assert.AreEqual("tool:single:mod:polish", VisualClassification.GetKey(Item("custom2", role: CraftingRole.Tool | CraftingRole.Material, qualities: ["mod:polish"])));
-        Assert.AreEqual("tool:none", VisualClassification.GetKey(Item("specific-recipe-tool", role: CraftingRole.Tool)));
+        Assert.AreEqual("tool:single:mod:polish", VisualClassification.GetKey(Item("custom2", "tool", role: CraftingRole.Tool | CraftingRole.Material, qualities: ["mod:polish"])));
+        Assert.AreEqual("tool:none", VisualClassification.GetKey(Item("specific-recipe-tool", tags: ["tool"], role: CraftingRole.Tool)));
         Assert.AreEqual("other", VisualClassification.GetKey(Item("canvas", "trash", "  ", CraftingRole.Material, qualities: ["rippable"])));
         Assert.AreEqual("other", VisualClassification.GetKey(Item("custom3", qualities: ["wood", "mod:polish"])));
         Assert.AreEqual("other", VisualClassification.GetKey(Item("consumed-only", role: CraftingRole.Material, qualities: ["firestarter"])));
     }
 
     [TestMethod]
-    public void NativeRecipeRegistrySeparatesRetainedToolsFromConsumedMaterials()
+    public void RetainedRecipeInputsDoNotAutomaticallyBecomeTools()
     {
         var previous = NativeRecipes.recipes;
         try
         {
             NativeRecipes.SetUpRecipes();
             var index = new RecipeRoleIndex(NativeRecipes.recipes);
-            void Check(string id, string[] qualities, float level, string expected)
+            void Check(string id, string category, string[] tags, string[] qualities, float level, string expected)
             {
                 var native = qualities.Select(q => new CraftingQuality(q, level)).ToList();
-                Assert.AreEqual(expected, VisualClassification.GetKey(Item(id, role: index.GetRoles(id, native), qualities: qualities)));
+                Assert.AreEqual(expected, VisualClassification.GetKey(Item(id, category, role: index.GetRoles(id, native), tags: tags, qualities: qualities)));
             }
-            Check("flimsyknife", ["cutting"], 8, "tool:single:cutting");
-            Check("scraptube", ["hammering"], 2, "tool:single:hammering");
-            Check("stick", ["hammering", "flammable"], 1, "tool:multi:2");
-            Check("torch", ["firestarter"], 5, "tool:single:firestarter");
-            Check("canvas", ["rippable"], 1, "tool:single:rippable"); // Producing ripped dressing retains the input.
-            Check("woodscraps", ["flammable"], 1, "other");
+            Check("flimsyknife", "custom", ["tool"], ["cutting"], 8, "tool:single:cutting");
+            Check("scraptube", "custom", ["material"], ["hammering"], 2, "other");
+            Check("stick", "custom", ["material"], ["hammering", "flammable"], 1, "other");
+            Check("torch", "utility", ["cangetwet", "backflip"], ["firestarter"], 5, "other");
+            Check("canvas", "custom", ["material"], ["rippable"], 1, "other");
+            Check("woodscraps", "custom", ["material"], ["flammable"], 1, "other");
         }
         finally { NativeRecipes.recipes = previous; }
+    }
+
+    [TestMethod]
+    public void LowerStrengthBandsPrecedeVisualDistanceWithinEachToolClass()
+    {
+        ItemInfo Make(string id, params double[] levels) => new ItemInfo(id, null, null, true, "tool", null,
+            craftingQualities: levels.Select((amount, index) => new KeyValuePair<string, double>(index == 0 ? "cutting" : "custom:work", amount)));
+        var input = new[] { Make("strong", 500), Make("mixed-high", 3, 40), Make("weak", 0), Make("even", 4, 4), Make("mixed-low", 1, 40), Make("middle", 8) };
+        foreach (bool descending in new[] { false, true })
+        {
+            var profile = new SortProfile([Visual("0", descending)]);
+            CollectionAssert.AreEqual(new[] { "weak", "middle", "strong", "even", "mixed-low", "mixed-high" },
+                RuleSorter.Sort(input, profile).Select(item => item.Id).ToArray());
+        }
     }
 
     [TestMethod]

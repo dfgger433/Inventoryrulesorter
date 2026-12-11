@@ -23,7 +23,9 @@ internal static class BlockGraphFile
         int pos = source.LastIndexOf(Marker, StringComparison.Ordinal);
         if (pos < 0) return -1;
         int data = pos + Marker.Length;
-        return source.Length - data <= MaxEncodedLength && source.IndexOfAny(LineTerminators, data) < 0 ? pos : -1;
+        int end = source.Length;
+        while (end > data && (source[end - 1] == '\r' || source[end - 1] == '\n')) end--;
+        return end - data <= MaxEncodedLength && source.IndexOfAny(LineTerminators, data, end - data) < 0 ? pos : -1;
     }
 
     internal static string Executable(string source)

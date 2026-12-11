@@ -4,15 +4,15 @@
   "groups": [
     {
       "name": "含清水",
-      "script": "return matches(\"Liquid\", \"water\");"
+      "match": { "Liquid": ["water"] }
     },
     {
       "name": "含其他液体",
-      "script": "return matches(\"HasLiquid\", \"true\");"
+      "match": { "HasLiquid": ["true"] }
     },
     {
       "name": "空容器",
-      "script": "return matches(\"HasLiquid\", \"false\");"
+      "match": { "HasLiquid": ["false"] }
     }
   ]
 }

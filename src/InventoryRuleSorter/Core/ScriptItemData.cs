@@ -7,6 +7,7 @@ using Jint;
 using Jint.Native;
 using Jint.Native.Object;
 using Jint.Runtime.Descriptors;
+using Jint.Runtime.Interop;
 
 namespace InventoryRuleSorter;
 
@@ -36,6 +37,8 @@ internal static class ScriptItemData
         Add(data, "wearable", item.Wearable.HasValue ? (JsValue)item.Wearable.Value : JsValue.Null);
         Add(data, "iconName", item.IconName);
         Add(data, "iconAspect", Number(item.IconAspect));
+        Add(data, "iconShape", item.IconShape);
+        Add(data, "wearableVisualOffset", Number(item.WearableVisualOffset));
         Add(data, "weight", Number(item.Weight));
         Add(data, "value", Number(item.Value));
         Add(data, "condition", Number(item.Condition));
@@ -47,6 +50,26 @@ internal static class ScriptItemData
         Add(data, "batteryCharge", Number(item.BatteryCharge));
         Add(data, "batteryMaxCharge", Number(item.BatteryMaxCharge));
         Add(data, "batteryType", item.BatteryType);
+        Add(data, "isContainer", item.IsContainer);
+        Add(data, "containerCapacity", Number(item.ContainerCapacity));
+        Add(data, "isLiquidContainer", item.IsLiquidContainer);
+        Add(data, "hasRecipe", new ClrFunction(engine, "hasRecipe", (_, args) =>
+        {
+            if (args.Length > 2 || args.Length > 0 && !args[0].IsString() || args.Length == 2 && !args[1].IsString()) return false;
+            string? id = args.Length == 0 ? null : args[0].AsString().Trim();
+            CraftingRole role = args.Length == 2 ? args[1].AsString() switch
+            {
+                "tool" => CraftingRole.Tool, "material" => CraftingRole.Material, "product" => CraftingRole.Product,
+                _ => CraftingRole.None,
+            } : CraftingRole.Tool | CraftingRole.Material | CraftingRole.Product;
+            return role != CraftingRole.None && id != string.Empty && item.MatchesRecipe(id, role);
+        }, 2));
+        Add(data, "hasLiquid", new ClrFunction(engine, "hasLiquid", (_, args) => args.Length switch
+        {
+            0 => item.LiquidTypeIds.Count > 0 || item.LiquidTotal > 0,
+            1 when args[0].IsString() => item.LiquidContents.ContainsKey(args[0].AsString().Trim()),
+            _ => false,
+        }, 1));
         Add(data, "liquidTotal", Number(item.LiquidTotal));
         Add(data, "liquidCapacity", Number(item.LiquidCapacity));
         Add(data, "liquidContents", FillNumbers(data.Get("liquidContents").AsObject(), item.LiquidContents));

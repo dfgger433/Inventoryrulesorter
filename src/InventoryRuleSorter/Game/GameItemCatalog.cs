@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Bootstrap;
+using CUCoreLib.Data;
 using CUCoreLib.Registries;
 using HarmonyLib;
 using UnityEngine;
@@ -77,6 +78,9 @@ public static class GameItemCatalog
         var gun = item.GetComponent<GunScript>();
         var battery = item.GetComponent<BatteryItem>();
         var liquid = item.GetComponent<WaterContainerItem>();
+        var container = item.GetComponent<Container>();
+        snapshot = snapshot.WithContainerInfo(container, container ? container.maxWeight : null,
+            liquid, liquid ? liquid.Capacity : null);
         if (!ammo && !gun && !battery && !liquid && (info ?? custom) is not BatteryInfo) return snapshot;
 
         bool hasGunFeed = gun && (gun.feedType == GunScript.FeedType.Direct || gun.hasMag);
@@ -86,7 +90,6 @@ public static class GameItemCatalog
             : ammo ? (ammo.itemType == AmmoScript.AmmoItemType.Round ? 1 : ammo.maxRounds) : null;
         string? ammoType = gun ? gun.ammoType.ToString() : ammo ? ammo.ammoType.ToString() : null;
         var batteryDefinition = (info ?? custom) as BatteryInfo;
-        var liquidDefinition = (info ?? custom) as LiquidItemInfo;
         var state = snapshot.WithRuntimeState(
             ammoRounds: ammoRounds,
             ammoMaxRounds: ammoMaxRounds,
@@ -95,7 +98,6 @@ public static class GameItemCatalog
                 : batteryDefinition != null ? item.condition * batteryDefinition.maxCharge : null,
             batteryMaxCharge: battery ? (battery.hasBattery ? battery.maxCharge : null) : batteryDefinition?.maxCharge,
             batteryType: battery ? battery.batteryType : batteryDefinition != null ? id : null,
-            liquidCapacity: liquid ? liquidDefinition?.capacity : null,
             liquidContents: (liquid ? liquid.stack : null)?.Where(stack => stack != null)
                 .Select(stack => new KeyValuePair<string, double>(stack.liquidId, stack.amount)));
         return liquid ? state.WithLiquidQualities(ReadLiquidQualities) : state;
@@ -140,36 +142,81 @@ public static class GameItemCatalog
 
         internal string Name { get; }
         internal double? Aspect { get; }
+        internal string? Shape;
+
+        internal ItemInfo Apply(ItemInfo snapshot) => snapshot.WithIcon(Name, Aspect,
+            string.IsNullOrWhiteSpace(snapshot.EquipmentSlot) ? null : Shape);
+    }
+
+    private static IconData Features(Sprite sprite, bool equipped)
+    {
+        var data = spriteData.GetValue(sprite, s => new IconData(s));
+        // Keep only the features in the definition cache, never a strong reference to its sprite or atlas.
+        if (equipped) data.Shape ??= ReadShape(sprite);
+        return data;
+    }
+
+    internal static ItemInfo WithSprite(ItemInfo snapshot, Sprite? sprite)
+    {
+        try { return !sprite ? snapshot : Features(sprite!, !string.IsNullOrWhiteSpace(snapshot.EquipmentSlot)).Apply(snapshot); }
+        catch (UnityException) { return snapshot; }
+    }
+
+    private static string ReadShape(Sprite sprite)
+    {
+        try
+        {
+            var texture = sprite.texture;
+            if (!texture || !texture.isReadable || sprite.associatedAlphaSplitTexture ||
+                (sprite.packed && (sprite.packingMode == SpritePackingMode.Tight || sprite.packingRotation != SpritePackingRotation.None)))
+                return string.Empty;
+            var rect = sprite.textureRect;
+            int x0 = Mathf.RoundToInt(rect.x), y0 = Mathf.RoundToInt(rect.y);
+            int w = Mathf.RoundToInt(rect.width), h = Mathf.RoundToInt(rect.height);
+            if (x0 < 0 || y0 < 0 || w <= 0 || h <= 0 || w > texture.width - x0 || h > texture.height - y0) return string.Empty;
+            // Read only this sprite rect, never the full atlas. Small pixel-art sprites fit
+            // in one native call; oversized mod sprites have a strict 32x32 sample budget.
+            if (w <= 32 && h <= 32)
+            {
+                var pixels = texture.GetPixels(x0, y0, w, h);
+                return EquipmentVisualFamily.Measure(w, h, (x, y) => pixels[y * w + x].a >= .5f);
+            }
+            return EquipmentVisualFamily.Measure(w, h, (x, y) => texture.GetPixel(x0 + x, y0 + y).a >= .5f);
+        }
+        catch (UnityException) { return string.Empty; }
     }
 
     private static IconData? ReadIcon(string id, global::ItemInfo? info, bool registered, Item? live)
     {
         if (string.IsNullOrEmpty(id)) return null;
-        bool definitionOnly = live == null;
+        bool equipped = !string.IsNullOrWhiteSpace(info?.wearSlotId);
+        bool preferDefinition = live == null || equipped;
         if (!icons.TryGetValue(id, out var entry) || !ReferenceEquals(info, entry.Source) || registered != entry.Registered ||
-            (definitionOnly && !entry.CheckedPrefab && entry.Icon == null))
+            (preferDefinition && !entry.CheckedPrefab && entry.Icon == null))
         {
             IconData? data = null;
             try
             {
                 // Only call TryGetIcon for registered IDs: for other IDs it may create a template.
-                Sprite? icon = registered && ItemRegistry.TryGetIcon(id, out var custom) ? custom : CUCoreLib.Helpers.AssetLoader.GetCachedSprite(id);
-                if (icon == null && definitionOnly)
+                Sprite? icon = registered && ItemRegistry.TryGetIcon(id, out var custom) ? custom : null;
+                if (icon == null && preferDefinition)
                 {
                     var prefab = Resources.Load<GameObject>(id);
-                    if (prefab != null) icon = prefab.GetComponentInChildren<SpriteRenderer>(true)?.sprite;
+                    if (prefab != null) icon = prefab.GetComponent<SpriteRenderer>()?.sprite ??
+                        prefab.GetComponentsInChildren<SpriteRenderer>(true).Select(r => r.sprite).FirstOrDefault(s => s);
                 }
-                if (icon != null) data = spriteData.GetValue(icon, sprite => new IconData(sprite));
+                if (icon == null) icon = CUCoreLib.Helpers.AssetLoader.GetCachedSprite(id);
+                if (icon != null) data = Features(icon, equipped);
             }
             catch (Exception) { /* An unavailable icon must not interrupt sorting. */ }
-            icons[id] = entry = (info, registered, definitionOnly, data);
+            icons[id] = entry = (info, registered, preferDefinition, data);
         }
         if (entry.Icon != null || live == null) return entry.Icon;
         // Match the game's inventory image; do not turn a bitten fruit or an empty gun into its definition icon.
         try
         {
             var sprite = live.GetComponent<SpriteRenderer>()?.sprite;
-            return sprite == null ? null : spriteData.GetValue(sprite, value => new IconData(value));
+            return sprite == null ? null : Features(sprite, equipped);
         }
         catch (Exception) { return null; }
     }
@@ -187,20 +234,68 @@ public static class GameItemCatalog
         var snapshot = new ItemInfo(id, name, DisplayModName(modId), isVanilla, info?.category,
             info?.wearSlotId, weight: info?.weight, value: info?.value, condition: condition,
             registryOrder: originalIndex ?? registryOrder, modId: modId, tags: info?.tags?.Split(','),
-            wearable: info?.wearable, craftingQualities: qualities)
-            .WithCraftingRoles(ReadCraftingRoles(id, info));
-        var icon = ReadIcon(id, info, registered, live);
-        return icon == null ? snapshot : snapshot.WithIcon(icon.Name, icon.Aspect);
+            wearable: info?.wearable, craftingQualities: qualities);
+        snapshot = WithMaterialGrouping(WithRecipes(snapshot, info));
+        if (live == null) snapshot = WithDefinitionContainers(snapshot, info);
+        if (info != null && !string.IsNullOrWhiteSpace(info.wearSlotId))
+            snapshot = snapshot.WithWearableVisualOffset(info.wearableVisualOffset);
+        return ReadIcon(id, info, registered, live)?.Apply(snapshot) ?? snapshot;
     }
 
-    private static CraftingRole? ReadCraftingRoles(string id, global::ItemInfo? info)
+    private static (List<Recipe>? Source, int Count, Dictionary<string, global::ItemInfo>? Items, int ItemCount,
+        MaterialRecipeIndex? Index) materialRecipes;
+
+    internal static ItemInfo WithMaterialGrouping(ItemInfo item)
     {
         var recipes = Recipes.recipes;
-        if (recipes == null || recipes.Count == 0) return null;
+        var items = Item.GlobalItems;
+        if (recipes == null || items == null) return item;
+        if (materialRecipes.Index == null || !ReferenceEquals(materialRecipes.Source, recipes) ||
+            materialRecipes.Count != recipes.Count || !ReferenceEquals(materialRecipes.Items, items) ||
+            materialRecipes.ItemCount != items.Count)
+        {
+            var definitions = new Dictionary<string, global::ItemInfo>(items, StringComparer.Ordinal);
+            foreach (var id in ItemRegistry.GetRegisteredItemIds())
+                if (!definitions.ContainsKey(id) && ItemRegistry.TryGetCustomInfo(id, out var custom)) definitions.Add(id, custom);
+            var metadata = definitions.Select(pair => (pair.Key, pair.Value?.category, pair.Value?.tags,
+                (IEnumerable<CraftingQuality>?)pair.Value?.qualities));
+            materialRecipes = (recipes, recipes.Count, items, items.Count, GameMaterialRecipes.Build(metadata, recipes));
+        }
+        return materialRecipes.Index.Find(item.Id) is { } family ? item.WithMaterialFamily(family) : item;
+    }
+
+    internal static ItemInfo WithRecipes(ItemInfo item, global::ItemInfo? info)
+    {
+        var recipes = Recipes.recipes;
+        if (recipes == null || recipes.Count == 0) return item;
         // CUCoreLib injects into the live list. Reindex on late registrations or a new game list.
         if (recipeRoles.Index == null || recipeRoles.Source != recipes || recipeRoles.Count != recipes.Count)
             recipeRoles = (recipes, recipes.Count, new RecipeRoleIndex(recipes));
-        return recipeRoles.Index.GetRoles(id, info?.qualities);
+        return recipeRoles.Index.Apply(item, info?.qualities);
+    }
+
+    private static readonly Dictionary<string, (global::ItemInfo? Info, float? Weight)> storageDefinitions = new(StringComparer.Ordinal);
+
+    internal static ItemInfo WithDefinitionContainers(ItemInfo item, global::ItemInfo? info)
+    {
+        var custom = info as CustomItemInfo;
+        if (!storageDefinitions.TryGetValue(item.Id, out var storage) || !ReferenceEquals(storage.Info, info))
+        {
+            float? weight = custom?.Container?.Capacity;
+            if (!weight.HasValue && item.Id.Length > 0)
+            {
+                var prefab = Resources.Load<GameObject>(item.Id);
+                if (prefab && prefab.GetComponent<Container>() is { } container && container) weight = container.maxWeight;
+            }
+            storageDefinitions[item.Id] = storage = (info, weight);
+        }
+        var liquid = info as LiquidItemInfo;
+        bool isLiquid = custom == null ? liquid != null :
+            custom.capacity > 0 || custom.defaultContents?.Count > 0 || custom.Syringe != null;
+        float? capacity = liquid?.capacity;
+        if (!(capacity > 0) && custom?.Syringe is { } syringe) capacity = syringe.Capacity;
+        return storage.Weight.HasValue || isLiquid
+            ? item.WithContainerInfo(storage.Weight.HasValue, storage.Weight, isLiquid, capacity) : item;
     }
 
     internal static void Install(Harmony harmony)
@@ -216,6 +311,8 @@ public static class GameItemCatalog
     private static void CaptureVanilla()
     {
         icons.Clear();
+        storageDefinitions.Clear();
+        recipeRoles = default;
         if (Item.GlobalItems == null) return;
         vanillaOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (string id in Item.GlobalItems.Keys)

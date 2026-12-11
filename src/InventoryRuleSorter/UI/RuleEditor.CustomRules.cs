@@ -20,9 +20,6 @@ internal sealed partial class RuleEditor
     private string[]? tagPickerCatalog;
     private bool tagPickerNeedsRefresh = true;
     private const float TagRow = 29f;
-    // Stable across UI languages for ruleGroup("Rule name", "Matched").
-    private const string NewScriptGroupName = "Matched";
-    private const string RuleScriptExample = "if (role(\"material\")) return false;\nreturn role(\"tool\") && (quality(\"cutting\") || quality(\"hammering\"));";
 
     private void ResetCustomRulesPage()
     {
@@ -38,7 +35,7 @@ internal sealed partial class RuleEditor
         tagRuleSource = source;
         tagRuleName = source?.DisplayName ?? string.Empty;
         scriptRuleMode = source != null && IsScriptPriorityRule(source);
-        ruleScript = scriptRuleMode ? source!.Groups[0].Condition!.Script : string.Empty;
+        ruleScript = scriptRuleMode ? source!.Groups[0].Condition!.EditorSource : string.Empty;
         draftTagGroups.Clear();
         if (!scriptRuleMode && source != null) draftTagGroups.AddRange(source.Groups);
         tagGroupScroll = tagPickerScroll = ruleScriptScroll = Vector2.zero;
@@ -98,8 +95,8 @@ internal sealed partial class RuleEditor
             RuleGroup? original = tagRuleSource?.Groups[0];
             try
             {
-                groups = new[] { original?.Condition?.Script == ruleScript ? original :
-                    new RuleGroup(original?.Name ?? NewScriptGroupName, new DynamicTagCondition(ruleScript)) };
+                groups = new[] { original?.Condition != null && original.Condition.EditorSource == ruleScript ? original :
+                    new RuleGroup(original!.Name, DynamicTagCondition.FromJavaScript(ruleScript)) };
             }
             catch (ArgumentException ex) { return RejectCustomRule(T("Script error: ", "脚本错误：") + ex.Message); }
         }
@@ -143,12 +140,6 @@ internal sealed partial class RuleEditor
         GUI.SetNextControlName("irs-rule-name");
         string name = GUI.TextField(new Rect(340, 83, 236, 28), tagRuleName, theme.TextField);
         if (name != tagRuleName) { tagRuleName = name; MarkTagRuleChanged(); }
-        bool chooseType = tagRuleSource == null && draftTagGroups.Count == 0 && string.IsNullOrWhiteSpace(ruleScript);
-        string typeHint = T("Choose the type before adding tags or a script.", "请在添加标签或脚本前选择规则类型。");
-        if (theme.Click(new Rect(584, 83, 107, 28), T("Tag order", "标签顺序"), selected: !scriptRuleMode, enabled: chooseType || !scriptRuleMode, tooltip: typeHint))
-        { scriptRuleMode = false; GUI.FocusControl(null); }
-        if (theme.Click(new Rect(696, 83, 105, 28), "JavaScript", selected: scriptRuleMode, enabled: chooseType || scriptRuleMode, tooltip: typeHint))
-        { scriptRuleMode = true; GUI.FocusControl(null); }
         EditorTheme.Fill(new Rect(264, 122, 537, 1), theme.Edge);
         if (scriptRuleMode) DrawRuleScript();
         else
@@ -183,30 +174,18 @@ internal sealed partial class RuleEditor
 
     private void DrawRuleScript()
     {
-        string group = tagRuleSource?.Groups[0].Name ?? NewScriptGroupName;
-        DrawBuilderButtons(new Rect(548, 130, 253, 28), ruleScript, generated =>
-        {
-            if (ruleScript != generated) { ruleScript = generated; ruleScriptScroll = Vector2.zero; MarkTagRuleChanged(); }
-        });
-        GUI.Label(new Rect(264, 131, 278, 26), new GUIContent(T("Match group: ", "命中分组：") + group, group), theme.Heading);
-        GUI.Label(new Rect(264, 160, 537, 31), T("Items returning true come first. The next rule breaks ties.", "返回 true 的物品优先排列。同组内由下一条规则比较。"), theme.Hint);
+        string group = tagRuleSource!.Groups[0].Name;
+        GUI.Label(new Rect(264, 131, 537, 26), new GUIContent(T("Match group: ", "命中分组：") + group, group), theme.Heading);
+        GUI.Label(new Rect(264, 160, 537, 31), T("Return true from matches(item, context) to put an item first.", "matches(item, context) 返回 true 的物品优先；同组内由下一条规则比较。"), theme.Hint);
         var view = new Rect(264, 195, 537, 197);
         float width = view.width - 20;
         var style = theme.TextArea;
-        string code = BlockGraphFile.Executable(ruleScript);
-        var area = new Rect(0, 0, width, Mathf.Max(view.height, style.CalcHeight(new GUIContent(code), width) + style.lineHeight));
+        var area = new Rect(0, 0, width, Mathf.Max(view.height, style.CalcHeight(new GUIContent(ruleScript), width) + style.lineHeight));
         ruleScriptScroll = GUI.BeginScrollView(view, ruleScriptScroll, area, false, true);
         GUI.SetNextControlName("irs-rule-script");
-        string edited = GUI.TextArea(area, code, style);
+        string edited = GUI.TextArea(area, ruleScript, style);
         GUI.EndScrollView();
-        if (edited != code) { ruleScript = edited; MarkTagRuleChanged(); }
-        if (theme.Click(new Rect(620, 405, 181, 28), T("Insert tools example", "插入工具优先示例"), enabled: string.IsNullOrWhiteSpace(ruleScript)))
-        {
-            ruleScript = RuleScriptExample;
-            ruleScriptScroll = Vector2.zero;
-            MarkTagRuleChanged();
-            GUI.FocusControl(null);
-        }
+        if (edited != ruleScript) { ruleScript = edited; MarkTagRuleChanged(); }
     }
 
     private void DrawTagRuleList()

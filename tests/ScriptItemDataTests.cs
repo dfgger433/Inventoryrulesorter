@@ -12,7 +12,7 @@ public class ScriptItemDataTests
         weight: 1.25, value: 4, condition: 0.75, count: 0, registryOrder: 6, modId: "base",
         tags: new[] { "portable", "used" }, wearable: false,
         craftingQualities: new Dictionary<string, double> { ["__proto__"] = 3, ["constructor"] = 2 })
-        .WithCraftingRoles(CraftingRole.Tool | CraftingRole.Material).WithIcon("kit-icon", 1.5)
+        .WithCraftingRoles(CraftingRole.Tool | CraftingRole.Material).WithIcon("kit-icon", 1.5, "wide").WithWearableVisualOffset(-2)
         .WithRuntimeState(5, 10, "ammo", 6.5, 8, "AA", null, 10,
             new Dictionary<string, double> { ["water"] = 2.5 })
         .WithLiquidQualities(_ => new[] { "clean" });
@@ -25,7 +25,7 @@ public class ScriptItemDataTests
         Assert.IsTrue(engine.Evaluate("""
             item.id === 'kit' && item.name === 'Kit' && item.category === 'tools' &&
             item.modId === 'base' && item.modName === 'Vanilla' && item.isVanilla === true &&
-            item.equipmentSlot === 'pack' && item.wearable === false &&
+            item.equipmentSlot === 'pack' && item.wearable === false && item.wearableVisualOffset === -2 && item.iconShape === 'wide' &&
             item.weight === 1.25 && item.value === 4 && item.condition === 0.75 &&
             item.count === 0 && item.registryOrder === 6 && item.iconAspect === 1.5 && item.iconName === 'kit-icon' &&
             Array.isArray(item.tags) && item.tags.join(',') === 'portable,used' && item.tags.includes('used') &&
@@ -66,6 +66,7 @@ public class ScriptItemDataTests
         Assert.IsTrue(engine.Evaluate("""
             item.weight === null && item.condition === null && item.batteryCharge === null && item.wearable === null &&
             item.ammoRounds === null && item.value === null && item.liquidTotal === null && item.id === '' &&
+            item.iconShape === '' && item.wearableVisualOffset === null &&
             item.tags.length === 0 && item.roles.length === 0 && Object.keys(item.qualities).length === 0 &&
             Object.isFrozen(item.tags) && Object.isFrozen(item.liquidContents)
             """).AsBoolean());

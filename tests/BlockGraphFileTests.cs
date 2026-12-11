@@ -87,7 +87,7 @@ public sealed class BlockGraphFileTests
     }
 
     [TestMethod]
-    public void BothTagAndRulePersistenceRetainAnEditableGraph()
+    public void SavingGraphApiConditionsPersistsOnlyTheStaticTagMembership()
     {
         var graph = BlockGraphFile.Starter();
         var module = graph.Add(GraphKind.Module, 701, -15);
@@ -100,12 +100,11 @@ public sealed class BlockGraphFileTests
         {
             ProfileStore.Save(path, profile);
             var restored = InventorySortApi.LoadRuleDirectory(path);
-            foreach (var script in new[] { restored.Rules[0].Groups[0].Condition!.Script, restored.CustomTags[0].Condition!.Script })
-            {
-                Assert.AreEqual(condition.Script, script);
-                Assert.IsTrue(BlockGraphFile.TryOpen(script, out var copy));
-                Assert.AreEqual("主输入", copy.Find(module.Id)!.Inputs[0].Name);
-            }
+            Assert.AreEqual(0, restored.Rules.Count);
+            Assert.IsNull(restored.CustomTags.Single().Condition);
+            Assert.AreEqual("machete", restored.CustomTags.Single().ItemIds.Single());
+            Assert.AreEqual(0, System.IO.Directory.GetFiles(path, "*.js", System.IO.SearchOption.AllDirectories).Length);
+            Assert.AreEqual(0, System.IO.Directory.GetFiles(path, "*.json").Length);
         }
         finally
         {

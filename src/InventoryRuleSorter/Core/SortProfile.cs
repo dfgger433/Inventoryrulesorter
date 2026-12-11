@@ -63,7 +63,22 @@ namespace InventoryRuleSorter
         LiquidContents = 18,
 
         /// <summary>Clusters equal item IDs by first appearance within ties from the preceding rules.</summary>
-        IdCluster = 19
+        IdCluster = 19,
+
+        /// <summary>Places IDs with longer shared contiguous substrings next to one another within preceding ties.</summary>
+        IdSimilarity = 20,
+
+        /// <summary>Arranges adjacent snapshots by a JavaScript metadata distance.</summary>
+        VisualSimilarity = 21,
+
+        /// <summary>Groups items by their base recipe material, then compares the amount used per item.</summary>
+        MaterialRecipe = 22,
+
+        /// <summary>Groups solid-storage containers and compares their total weight capacity.</summary>
+        ContainerGroup = 23,
+
+        /// <summary>Groups liquid containers and compares capacity, current volume and liquid IDs.</summary>
+        LiquidContainerGroup = 24
     }
 
     /// <summary>An immutable comparison step in a sorting profile.</summary>
@@ -99,12 +114,29 @@ namespace InventoryRuleSorter
         {
         }
 
+        /// <summary>Creates a stage that minimizes the distance between neighboring items.</summary>
+        /// <param name="script">A JS function body returning a nonnegative distance for a pair of snapshots.</param>
+        /// <param name="descending">Whether to reverse the resulting path.</param>
+        /// <param name="displayName">Optional name of the rule.</param>
+        /// <returns>The compiled, immutable rule.</returns>
+        public static SortRule VisualSimilarity(string script, bool descending = false, string? displayName = null) =>
+            new SortRule(RuleKind.VisualSimilarity, descending, null, displayName, null, script);
+
+        /// <summary>Gets the text of a visual similarity rule, or null for other rules.</summary>
+        public string? Script { get; }
+        internal SimilarityScript? Distance { get; }
+
         private SortRule(RuleKind kind, bool descending, IEnumerable<string>? orderedValues, string? displayName,
-            IEnumerable<RuleGroup>? groups)
+            IEnumerable<RuleGroup>? groups, string? script = null)
         {
             if (!Enum.IsDefined(typeof(RuleKind), kind))
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown inventory sort rule kind.");
 
+            if (kind == RuleKind.VisualSimilarity)
+            {
+                Script = script ?? throw new ArgumentException("VisualSimilarity requires a distance script.", nameof(script));
+                Distance = SimilarityScript.Compile(script);
+            }
             Kind = kind;
             Descending = descending;
             DisplayName = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim();
@@ -119,8 +151,8 @@ namespace InventoryRuleSorter
                     if (ranks.TryAdd(key, values.Count)) values.Add(key);
                 }
             }
-            if (kind == RuleKind.IdCluster && values.Count > 0)
-                throw new ArgumentException("IdCluster determines cluster order from the input sequence.", nameof(orderedValues));
+            if (UsesIdRanks && values.Count > 0)
+                throw new ArgumentException($"{kind} determines cluster order from the input sequence.", nameof(orderedValues));
             OrderedValues = values.AsReadOnly();
             var groupList = new List<RuleGroup>(groups ?? Array.Empty<RuleGroup>());
             if (kind == RuleKind.Group && (groupList.Count == 0 || groupList.Exists(group => group is null)))
@@ -136,7 +168,9 @@ namespace InventoryRuleSorter
         /// <summary>Gets the match groups in priority order. Empty for field-based rules.</summary>
         public IReadOnlyList<RuleGroup> Groups { get; }
 
-        internal SortRule WithDirection(bool descending) => new SortRule(Kind, descending, OrderedValues, DisplayName, Groups);
+        internal bool UsesIdRanks => Kind is RuleKind.IdCluster or RuleKind.IdSimilarity;
+
+        internal SortRule WithDirection(bool descending) => new SortRule(Kind, descending, OrderedValues, DisplayName, Groups, Script);
 
         internal int GroupRank(ItemInfo item, SortProfile profile)
         {
@@ -193,7 +227,7 @@ namespace InventoryRuleSorter
             }
 
             Rules = copy.AsReadOnly();
-            IdClusterStage = copy.FindIndex(rule => rule.Kind == RuleKind.IdCluster);
+            NeedsInputOrder = copy.Exists(rule => rule.UsesIdRanks || rule.Kind == RuleKind.VisualSimilarity);
 
             var tags = new List<CustomTag>();
             foreach (var tag in customTags)
@@ -210,6 +244,7 @@ namespace InventoryRuleSorter
         public IReadOnlyList<CustomTag> CustomTags { get; }
 
         /// <summary>Checks explicit IDs and dynamic membership using this profile's session cache.</summary>
+        /// <remarks>Includes the built-in tags 材料, 工具, and 装备. A supplied definition with the same name takes precedence.</remarks>
         /// <param name="item">The item snapshot to classify.</param>
         /// <param name="tagName">The case-insensitive custom tag name.</param>
         /// <returns>True if the named tag exists and matches the item.</returns>
@@ -220,7 +255,7 @@ namespace InventoryRuleSorter
             return matcher.Matches(item, tagName);
         }
 
-        internal int IdClusterStage { get; }
+        internal bool NeedsInputOrder { get; }
 
         internal bool MatchesGroup(ItemInfo item, RuleGroup group) => matcher.Matches(item, group);
 

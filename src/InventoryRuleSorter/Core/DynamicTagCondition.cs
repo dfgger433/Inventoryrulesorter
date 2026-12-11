@@ -9,25 +9,37 @@ using JsExpression = Acornima.Ast.Expression;
 
 namespace InventoryRuleSorter;
 
-/// <summary>A JavaScript function body compiled once to a deterministic boolean predicate.</summary>
-/// <remarks>The supported strict JavaScript subset consists of blocks, if/else, boolean returns,
-/// initialized let/const locals, boolean literals, !, &amp;&amp;, ||, ===, !== and conditional expressions.
-/// Only named built-ins may be called, using fixed string literals. Locals cannot shadow names,
-/// be reassigned, or be used before initialization. All control-flow paths must return.
-/// <c>textIds(text)</c> tests membership in a list of IDs, one per line. <c>regex(pattern)</c> tests
-/// any supported item field; <c>regex(pattern, field)</c> tests only the named field.</remarks>
+/// <summary>A JavaScript membership rule evaluated for individual inventory snapshots.</summary>
+/// <remarks>Rule files and the in-game editor use <c>function matches(item, context)</c>.
+/// The constructor also accepts V1 function bodies for existing programmatic callers.</remarks>
 public sealed class DynamicTagCondition
 {
-    private readonly Func<Func<string, bool>, bool> predicate;
+    private readonly Func<Func<string, bool>, bool>? predicate;
+    private readonly JavaScriptRule? javaScript;
+    internal bool UsesItemSnapshot => javaScript != null;
+    internal string EditorSource => UsesItemSnapshot ? Script : BlockGraphFile.Executable(Script);
     internal readonly IReadOnlyDictionary<string, RegexItemFilter> RegexFilters;
 
-    /// <summary>Parses, validates and compiles the supplied JavaScript function body.</summary>
-    /// <param name="script">The function body, without an enclosing function declaration.</param>
-    /// <exception cref="ArgumentNullException">The script is null.</exception>
-    /// <exception cref="ArgumentException">The script is invalid or outside the supported subset.</exception>
-    public DynamicTagCondition(string script)
+    /// <summary>Compiles a rule for a custom tag or sorting group.</summary>
+    /// <param name="script">A matches function, or a V1 function body for an in-memory client.</param>
+    public DynamicTagCondition(string script) : this(script, allowLegacy: true) { }
+
+    /// <summary>Compiles a standard JavaScript rule from the editor or a rule file.</summary>
+    /// <param name="script">JavaScript source defining a synchronous matches function that returns a boolean.</param>
+    /// <returns>The compiled condition with the supplied source preserved.</returns>
+    public static DynamicTagCondition FromJavaScript(string script) => new(script, allowLegacy: false);
+
+    private DynamicTagCondition(string script, bool allowLegacy)
     {
         Script = script ?? throw new ArgumentNullException(nameof(script));
+        if (!allowLegacy || !LegacyRuleSource.IsRetired(script))
+        {
+            javaScript = JavaScriptRule.Compile(script);
+            References = javaScript.References;
+            RegexFilters = EmptyFilters;
+            return;
+        }
+
         string executable = BlockGraphFile.Executable(script);
         if (executable.Length > 16384) throw Failure(Position.From(1, 0), "Script exceeds 16384 UTF-16 characters.");
         var compiler = new Compiler();
@@ -42,7 +54,16 @@ public sealed class DynamicTagCondition
     /// <summary>Gets distinct, statically known lookup tokens from all branches in source order.</summary>
     public IReadOnlyList<string> References { get; }
 
-    internal bool Evaluate(Func<string, bool> lookup) => predicate(lookup ?? throw new ArgumentNullException(nameof(lookup)));
+    private static readonly IReadOnlyDictionary<string, RegexItemFilter> EmptyFilters = new Dictionary<string, RegexItemFilter>();
+
+    internal bool Evaluate(ItemInfo item, Func<string, bool> lookup) => javaScript != null ? javaScript.Evaluate(item, lookup) : Evaluate(lookup);
+
+    // V1 conditions depend exclusively on named lookups. A JS matches function also needs the snapshot.
+    internal bool Evaluate(Func<string, bool> lookup)
+    {
+        if (predicate == null) throw new InvalidOperationException("This rule needs an item snapshot.");
+        return predicate(lookup ?? throw new ArgumentNullException(nameof(lookup)));
+    }
 
     private static ArgumentException Failure(Position position, string message) =>
         new ArgumentException($"JavaScript line {position.Line}, column {position.Column + 1}: {message}", "script");

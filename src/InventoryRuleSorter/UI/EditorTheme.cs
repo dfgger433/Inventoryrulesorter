@@ -31,7 +31,6 @@ internal sealed class EditorTheme : IDisposable
     private GUIStyle primaryButton = GUIStyle.none;
     private GUIStyle disabledButton = GUIStyle.none;
     internal GUIStyle Title { get; private set; } = GUIStyle.none;
-    internal GUIStyle HeaderHint { get; private set; } = GUIStyle.none;
     internal GUIStyle Heading { get; private set; } = GUIStyle.none;
     internal GUIStyle Body { get; private set; } = GUIStyle.none;
     internal GUIStyle Hint { get; private set; } = GUIStyle.none;
@@ -92,7 +91,6 @@ internal sealed class EditorTheme : IDisposable
         bool headerDark = IsDarkSurface("header");
         bool wellDark = IsDarkSurface("well");
         Title = Label(font, 23, FontStyle.Bold, Foreground(headerDark));
-        HeaderHint = Label(font, 13, FontStyle.Normal, Secondary(headerDark), true);
         Heading = Label(font, 16, FontStyle.Bold, Foreground(wellDark));
         Body = Label(font, 14, FontStyle.Normal, Foreground(wellDark));
         Hint = Label(font, 13, FontStyle.Normal, Secondary(wellDark), true);

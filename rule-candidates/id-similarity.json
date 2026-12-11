@@ -1,0 +1,5 @@
+{
+  "name": "物品 ID 相似度",
+  "kind": "IdSimilarity",
+  "descending": false
+}

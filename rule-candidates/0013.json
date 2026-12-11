@@ -4,11 +4,11 @@
   "groups": [
     {
       "name": "有弹药",
-      "script": "return matches(\"HasAmmo\", \"true\");"
+      "match": { "HasAmmo": ["true"] }
     },
     {
       "name": "无弹药",
-      "script": "return matches(\"HasAmmo\", \"false\");"
+      "match": { "HasAmmo": ["false"] }
     }
   ]
 }

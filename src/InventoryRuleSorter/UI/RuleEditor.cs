@@ -10,7 +10,7 @@ namespace InventoryRuleSorter;
 /// <summary>Edits a private working copy of the shared sorting profile.</summary>
 internal sealed partial class RuleEditor : IDisposable
 {
-    private enum Page { Priority, CustomTags, CustomRules }
+    private enum Page { Priority, CustomTags, CustomRules, Debug }
 
     private Page page;
     private readonly List<CustomTag> customTags = new();
@@ -24,6 +24,9 @@ internal sealed partial class RuleEditor : IDisposable
     private readonly EditorTheme theme;
     private readonly Action<SortProfile> save;
     private readonly Action<string>? warn;
+    private readonly Action<bool>? saveOutlines;
+    private bool groupOutlines, initialGroupOutlines;
+    private SortProfile initialProfile = SortProfile.Empty;
     private readonly List<SortRule> rules = new List<SortRule>();
     private readonly Dictionary<RuleKind, List<Choice>> catalog = new Dictionary<RuleKind, List<Choice>>();
     private Vector2 ruleScroll, valueScroll, choiceScroll;
@@ -32,20 +35,23 @@ internal sealed partial class RuleEditor : IDisposable
     private bool showRules;
     private string? error;
 
-    internal RuleEditor(string pluginDirectory, Action<SortProfile> save, Action<string>? warn = null)
+    internal RuleEditor(string pluginDirectory, Action<SortProfile> save, Action<string>? warn = null, Action<bool>? saveOutlines = null)
     {
         this.save = save ?? throw new ArgumentNullException(nameof(save));
         this.warn = warn;
+        this.saveOutlines = saveOutlines;
         theme = new EditorTheme(pluginDirectory, warn);
     }
 
     internal bool IsOpen { get; private set; }
 
-    internal void Open(SortProfile profile, IReadOnlyList<SortRule> candidates, IEnumerable<ItemInfo> items, bool chinese = false, string packId = "modernity_dark")
+    internal void Open(SortProfile profile, IReadOnlyList<SortRule> candidates, IEnumerable<ItemInfo> items, bool chinese = false, string packId = "modernity_dark", bool showGroupOutlines = false)
     {
         if (IsOpen) return;
         this.chinese = chinese;
         this.candidates = candidates;
+        groupOutlines = initialGroupOutlines = showGroupOutlines;
+        initialProfile = profile;
         page = Page.Priority;
         ResetDraft(profile);
         customTags.Clear();
@@ -59,7 +65,6 @@ internal sealed partial class RuleEditor : IDisposable
 
     internal void Close()
     {
-        CloseBuilder();
         if (previousImeMode.HasValue) Input.imeCompositionMode = previousImeMode.Value;
         previousImeMode = null;
         IsOpen = false;
@@ -71,8 +76,7 @@ internal sealed partial class RuleEditor : IDisposable
         var slots = new Dictionary<string, Choice>(KeyComparer);
         var mods = new Dictionary<string, Choice>(KeyComparer);
         var knownTags = new SortedSet<string>(KeyComparer);
-        scriptCatalog = items.ToArray();
-        foreach (ItemInfo item in scriptCatalog)
+        foreach (ItemInfo item in items)
         {
             knownTags.UnionWith(item.Tags);
             AddChoice(categories, item.Category, item.Category);
@@ -93,8 +97,7 @@ internal sealed partial class RuleEditor : IDisposable
         Event evt = Event.current;
         if (evt.type == EventType.KeyDown && evt.keyCode == KeyCode.Escape && string.IsNullOrEmpty(Input.compositionString))
         {
-            if (blockBuilderOpen) BackInBuilder();
-            else if (page == Page.Priority && showRules) showRules = false;
+            if (page == Page.Priority && showRules) showRules = false;
             else Close();
             evt.Use();
             return;
@@ -137,15 +140,23 @@ internal sealed partial class RuleEditor : IDisposable
         theme.Surface(new Rect(0, 0, Width, Height), "panel", theme.Panel);
         theme.Surface(new Rect(12, 12, Width - 24, 52), "header", theme.Header);
         theme.Surface(new Rect(22, 22, 28, 28), "sortIcon", theme.Accent);
-        if (blockBuilderOpen) { DrawScriptBuilder(); return; }
-        GUI.Label(new Rect(60, 20, 238, 36), T("Inventory sorting", "库存排序"), theme.Title);
-        DrawPageTab(Page.Priority, 305, T("Rule priority", "规则优先级"));
-        DrawPageTab(Page.CustomTags, 457, T("Custom tags", "自定义标签"));
-        DrawPageTab(Page.CustomRules, 609, T("Custom rules", "自定义规则"));
+        GUI.Label(new Rect(60, 20, 193, 36), T("Inventory sorting", "库存排序"), theme.Title);
+        DrawPageTab(Page.Priority, 258, T("Rule priority", "规则优先级"));
+        DrawPageTab(Page.CustomTags, 386, T("Custom tags", "自定义标签"));
+        DrawPageTab(Page.CustomRules, 514, T("Custom rules", "自定义规则"));
+        DrawPageTab(Page.Debug, 642, T("Debug", "调试"));
         if (theme.Click(new Rect(771, 23, 32, 28), "×")) { Close(); return; }
 
         switch (page)
         {
+            case Page.Debug:
+                theme.Surface(new Rect(14, 75, 800, 371), "well", theme.Well);
+                GUI.Label(new Rect(26, 94, 480, 28), T("Group outlines", "分组边框"), theme.Heading);
+                GUI.Label(new Rect(26, 136, 540, 64), T("Outline the active rule groups in the preview and NEI. Outer borders follow the first rule; inner borders show subgroups.",
+                    "在预览和 NEI 目录中按启用的规则画框。外框表示第一条规则的分组，内框表示后续规则的子组。"), theme.Hint);
+                if (theme.Click(new Rect(606, 96, 180, 32), groupOutlines ? T("On", "已开启") : T("Off", "已关闭"), selected: groupOutlines))
+                    groupOutlines = !groupOutlines;
+                break;
             case Page.Priority:
                 DrawRules(new Rect(14, 75, 372, 371));
                 DrawDetails(new Rect(398, 75, 416, 371));
@@ -167,7 +178,7 @@ internal sealed partial class RuleEditor : IDisposable
 
     private void DrawPageTab(Page target, float x, string label)
     {
-        if (!theme.Click(new Rect(x, 22, 146, 30), label, selected: page == target) || page == target) return;
+        if (!theme.Click(new Rect(x, 22, 122, 30), label, selected: page == target) || page == target) return;
         if (CommitCurrentPage()) ShowPage(target);
     }
 
@@ -179,7 +190,7 @@ internal sealed partial class RuleEditor : IDisposable
         showRules = false;
         if (target == Page.CustomTags) ResetCustomTagsPage();
         if (target == Page.CustomRules) ResetCustomRulesPage();
-        if (target == Page.Priority)
+        if (target == Page.Priority || target == Page.Debug)
         {
             SelectRule(Math.Min(selection, rules.Count - 1));
             if (previousImeMode.HasValue) Input.imeCompositionMode = previousImeMode.Value;
@@ -377,7 +388,10 @@ internal sealed partial class RuleEditor : IDisposable
         try
         {
             if (!CommitCurrentPage()) return;
-            save(new SortProfile(rules, customTags));
+            bool debugChanged = groupOutlines != initialGroupOutlines;
+            if (!debugChanged || !initialProfile.Rules.SequenceEqual(rules) || !initialProfile.CustomTags.SequenceEqual(customTags))
+                save(new SortProfile(rules, customTags));
+            if (debugChanged) saveOutlines?.Invoke(groupOutlines);
             Close();
         }
         catch (Exception exception)
@@ -410,6 +424,7 @@ internal sealed partial class RuleEditor : IDisposable
         RuleKind.Name => T("Display name", "显示名称"),
         RuleKind.Id => T("Item ID", "物品 ID"),
         RuleKind.IdCluster => T("Group by item ID", "按物品 ID 聚拢"),
+        RuleKind.IdSimilarity => T("Item ID similarity", "物品 ID 相似度"),
         RuleKind.Weight => T("Weight", "重量"),
         RuleKind.Value => T("Value", "价值"),
         RuleKind.Condition => T("Condition", "状态"),
@@ -422,19 +437,29 @@ internal sealed partial class RuleEditor : IDisposable
         RuleKind.BatteryMaxCharge => T("Battery capacity", "电池容量"),
         RuleKind.LiquidTotal => T("Liquid amount", "液体总量"),
         RuleKind.LiquidCapacity => T("Liquid capacity", "液体容量"),
+        RuleKind.MaterialRecipe => T("Materials by recipe", "材料配方分组"),
         RuleKind.LiquidContents => T("Liquid contents", "液体内容排序"),
+        RuleKind.ContainerGroup => T("Solid storage containers", "容器分组"),
+        RuleKind.LiquidContainerGroup => T("Liquid containers", "液体容器分组"),
         _ => kind.ToString()
     };
 
     private string RuleDescription(RuleKind kind) => kind switch
     {
+        RuleKind.IdSimilarity => T(
+            "Within ties, IDs sharing longer runs of consecutive characters are placed closer together. Matches can occur anywhere and ignore case. Empty IDs come last.",
+            "前面规则打平时，两件物品的 ID 中连续相同的字符越多，就越优先排在一起。可匹配 ID 中的任意位置，忽略大小写，空 ID 始终排在末尾。"),
         RuleKind.IdCluster => T(
             "Within ties, group items with the same ID in order of first appearance, ignoring case. " +
             "Descending reverses the groups. Empty IDs come last. Later rules sort within each group.",
             "前面规则打平时，将相同 ID 的物品排在一起，忽略大小写。各组按 ID 首次出现的顺序排列，降序时反转，空 ID 始终排在末尾。后续规则只排组内物品。"),
         RuleKind.Condition => T("Compares current condition where the inventory provides it.", "当库存提供当前状态时，按该状态排序。"),
         RuleKind.Count => T("Compares quantities where the inventory provides them.", "当库存提供数量时，按数量排序。"),
+        RuleKind.MaterialRecipe => T("Groups recipe products by the base material they use most.", "按消耗最多的基础材料归组，再按单件成品用量排序。"),
         RuleKind.LiquidContents => T("Groups liquids by crafting quality, then by liquid ID.", "先按液体制作性质归类，再按液体 ID 排序。"),
+        RuleKind.ContainerGroup => T("Only solid-storage containers, sorted by maximum holding weight.", "只匹配能装物品的容器，按最大承重排序。"),
+        RuleKind.LiquidContainerGroup => T("Only liquid containers. Compares maximum capacity, current volume, then liquid IDs.",
+            "只匹配液体容器，依次比较最大容量、当前液量和液体 ID。"),
         _ => T("Items with the same value are compared by the next rule.", "数值相同的物品按下一条规则比较。")
     };
 

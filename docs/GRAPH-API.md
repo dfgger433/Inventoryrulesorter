@@ -1,6 +1,6 @@
 # 其他 Mod 使用积木图 API
 
-`InventoryRuleSorter.RuleGraphV1` 从插件 **0.2.0** 开始提供，**0.3.0** 起增加输入源、条件、文本与正则积木。调用方引用发布包的 `InventoryRuleSorter.dll`，并在自己的插件类上声明 `[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.2.0")]`。写好积木和连线后，可以把同一张图用作排序规则或自定义标签。生成的脚本携带节点位置、连线和模块接口，玩家可以在图形编辑器中打开。
+`InventoryRuleSorter.RuleGraphV1` 从插件 **0.2.0** 开始提供，**0.3.0** 起增加输入源、条件、文本与正则积木。调用方引用发布包的 `InventoryRuleSorter.dll`，并在自己的插件类上声明 `[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.2.0")]`。写好积木和连线后，可以把同一张图用作排序规则或自定义标签。该接口供已有 Mod 在内存中构造条件。游戏和磁盘上的新规则使用标准 JavaScript 函数 `matches(item, context)`。
 
 ## 示例一：让医疗用品排在前面
 
@@ -33,7 +33,7 @@ var tagged = new SortProfile(Array.Empty<SortRule>(), new[] { tag });
 bool acceptsBandage = tagged.HasCustomTag(bandage, "急救用品"); // true
 ```
 
-`BuildRule(groupName, displayName, descending)` 创建只有一个组的 `SortRule`。如需多个优先级，可将每张图的 `BuildCondition()` 传给 `new RuleGroup(name, condition)`，再按顺序将这些组传给 `new SortRule(groups)`。`BuildScript()` 返回可写入规则组或自定义标签 `script` 字段的完整 JavaScript 函数体。保留整个字符串，图形编辑器才能复原原始布局。编译得到的规则和条件都是快照，后续对构建器的修改在下一次编译时生效。引用标签、规则或规则组的名称会在创建 `SortProfile` 时绑定。[谓词与脚本格式](DYNAMIC-TAGS.md) · [规则文件格式](RULE-JSON.md)
+`BuildRule(groupName, displayName, descending)` 创建只有一个组的 `SortRule`。如需多个优先级，可将每张图的 `BuildCondition()` 传给 `new RuleGroup(name, condition)`，再按顺序将这些组传给 `new SortRule(groups)`。`BuildScript()` 返回 V1 客户端的程序化表示。持久化新规则时，使用 `DynamicTagCondition.FromJavaScript(source)` 并提供具名 `matches` 函数。旧布局脚本在磁盘加载阶段被跳过。编译得到的规则和条件都是快照，后续对构建器的修改在下一次编译时生效。引用标签、规则或规则组的名称会在创建 `SortProfile` 时绑定。[谓词与脚本格式](DYNAMIC-TAGS.md) · [规则文件格式](RULE-JSON.md)
 
 ## 示例二：嵌套模块并优先排除损坏物品
 
@@ -74,7 +74,7 @@ SortRule rule = graph.BuildRule("可用物品");
 
 ## 示例三：条件、文本与正则
 
-输入源默认不带绑定，需要调用 `BindCurrentItem`（全部物品，全部通过）或 `BindPredicate`（只通过命中判断的物品；界面里的「流体」就是 `matches("HasLiquid", "true")`）。文本积木的输出是数据，每行一个静态物品 ID；把它接到文本输入（例如正则表达式的文本口）时则保留原文。正则积木的输入 1 接待筛内容，输入 2 接正则文本，输入 3 是可选范围。
+输入源默认不带绑定，需要调用 `BindCurrentItem`（全部物品，全部通过）或 `BindPredicate`（只通过命中判断的物品；例如筛选装有液体的物品可用 `matches("HasLiquid", "true")`）。文本积木的输出是数据，每行一个静态物品 ID；把它接到文本输入（例如正则表达式的文本口）时则保留原文。正则积木的输入 1 接待筛内容，输入 2 接正则文本，输入 3 是可选范围。
 
 ```csharp
 using InventoryRuleSorter;
@@ -126,12 +126,12 @@ DynamicTagCondition condition = ids.BuildCondition(); // textIds("machete\n  kni
 
 `Signal` 取 `Data`、`Condition` 或 `Text`。数据与条件在分类图里可以互接（都是逐物品的布尔集合），文本积木的输出仍可在文本口保留原文。`AddPredicate(function, first, second, x, y)` 接受固定字符串参数。`hasQuality` 无参数，`tag`、`quality`、`role`、`group`、`rule` 各用一个参数，`matches` 和 `ruleGroup` 各用两个参数。`x`、`y` 为所属画布中的有限浮点数，缺省均为 `0`。
 
-新建的源、条件或分支积木不带绑定。用 `BindCurrentItem(node)` 让输入源通过全部物品，或用 `BindPredicate(node, ...)` 给源、条件、分支选择一个内置判断。只给条件/分支选择判断而不接数据输入时，编译会提示缺少数据。分支的输入 1 接条件：文本/静态组、数据或其他积木的条件都可以，真输出是数据流内满足条件的部分，假输出是其补集。`SetBranchLogic(node, ...)` 选择 `BranchLogic.And`（默认）、`Or` 或 `Not`，用于把 API 绑定的判断与条件输入组合；只有一个条件时 AND/OR 等价，NOT 取反。新建画布使用逻辑门与输入子集直接接 `Include`/`Exclude`，旧版 `Block.If`/`Block.Branch` 仍可打开。空画布（没有任何包含/不包含终点）编译为 `return false;`，表示暂不匹配任何物品；放置了终点却没有接线时会在编译阶段报错。
+新建的源、条件或分支积木不带绑定。用 `BindCurrentItem(node)` 让输入源通过全部物品，或用 `BindPredicate(node, ...)` 给源、条件、分支选择一个内置判断。只给条件/分支选择判断而不接数据输入时，编译会提示缺少数据。分支的输入 1 接条件：文本/静态组、数据或其他积木的条件都可以，真输出是数据流内满足条件的部分，假输出是其补集。`SetBranchLogic(node, ...)` 选择 `BranchLogic.And`（默认）、`Or` 或 `Not`，用于把 API 绑定的判断与条件输入组合；只有一个条件时 AND/OR 等价，NOT 取反。构建器可以将逻辑门与输入子集直接接到 `Include` 或 `Exclude`，旧版 `Block.If` 和 `Block.Branch` 仍可编译。空画布（没有任何包含/不包含终点）编译为 `return false;`，表示暂不匹配任何物品；放置了终点却没有接线时会在编译阶段报错。
 
 请对最外层的构建器调用 `BuildScript()`、`BuildCondition()` 或 `BuildRule()`。至少一个终点需要接入数据，所有参与结果计算的输入都需要连线。只连接 `Exclude` 时没有物品入组。错误的节点、端口、参数或超限图会在构造、连接或编译时抛出 `ArgumentException` 或其子类。
 
 ## 兼容策略
 
-`V1` 是图 API 的主版本。后续更新可添加类型、方法、重载和枚举成员。已发布成员保留其签名、参数名、缺省值、枚举数值和端口语义。需要破坏这些约定的设计使用新的主版本入口（例如 `RuleGraphV2`），让现有 Mod 可以继续使用 `RuleGraphV1`。调用方能直接使用的归档形式是完整脚本字符串，布局注释的内部编码由编辑器管理。
+`V1` 是图 API 的主版本。后续更新可添加类型、方法、重载和枚举成员。已发布成员保留其签名、参数名、缺省值、枚举数值和端口语义。需要破坏这些约定的设计使用新的主版本入口（例如 `RuleGraphV2`），让现有 Mod 可以继续使用 `RuleGraphV1`。调用方能直接使用的归档形式是完整脚本字符串，布局注释的内部编码由构建器管理。
 
 程序集标识保持 `InventoryRuleSorter, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null`。插件功能版本和程序集版本分别维护。打包测试在实际出包的 DLL 上检查此标识、图构建器及枚举的已发布签名，以及 `InventorySortApi` 的活动方案属性、读写方案、读取规则文件和目录、两种 `Sort` 重载。行为测试通过实际排序、动态标签匹配和布局重开验证上述示例。仓库中的 `scripts/Test-PublicApi.ps1` 还按 `tests/public-api-v1.txt` 逐项核对从 0.1.0 DLL 提取的公开接口，包括 `GameItemCatalog`、构造器和枚举。

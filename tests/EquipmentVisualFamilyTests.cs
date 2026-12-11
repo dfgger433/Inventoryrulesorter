@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using InventoryRuleSorter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -7,6 +8,30 @@ namespace SorterTests;
 [TestClass]
 public class EquipmentVisualFamilyTests
 {
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void NativeHelmetsStayAdjacentAmongAllSevenHeadSlotItems(bool hasSprite)
+    {
+        // Shape classes come from the alpha masks of the seven native inventory sprites;
+        // offsets come directly from the game's wear definitions and survive missing textures.
+        ItemInfo Hat(string id, string category, int offset, string shape) =>
+            new ItemInfo(id, id, null, true, category, "hat").WithWearableVisualOffset(offset)
+                .WithIcon(hasSprite ? id : null, null, hasSprite ? shape : null);
+        var items = new[] {
+            Hat("bikehelmet", "utility", 8, "compact:upper"), Hat("headlamp", "utility", 4, "wide:center"),
+            Hat("riothelmet", "custom", 8, "compact:upper"), Hat("earmuffs", "utility", 7, "compact:lower"),
+            Hat("holidayhat", "utility", 3, "wide:center"), Hat("makeshiftheadlamp", "custom", 7, "wide:center"),
+            Hat("makeshifthelmet", "custom", 8, "compact:upper")
+        };
+        var profile = new SortProfile(new[] { SortRule.VisualSimilarity("function score(distance) { return 100 * distance('Category'); }") });
+        var sorted = InventorySortApi.Sort(items, profile);
+        var positions = sorted.Select((item, index) => (item.Id, index))
+            .Where(pair => pair.Id is "bikehelmet" or "riothelmet" or "makeshifthelmet").Select(pair => pair.index).ToArray();
+        Assert.AreEqual(3, positions.Length);
+        Assert.AreEqual(2, positions[2] - positions[0]);
+    }
+
     [TestMethod]
     public void SilhouetteIgnoresTransparentPaddingAndUniformScale()
     {

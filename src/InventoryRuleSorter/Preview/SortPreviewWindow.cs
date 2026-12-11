@@ -12,8 +12,10 @@ namespace InventoryRuleSorter;
 
 internal sealed class SortPreviewWindow
 {
-    private readonly Func<IReadOnlyList<SortPreviewEntry>> _readSortedCatalog;
+    private readonly Func<SortProfile, IReadOnlyList<SortPreviewEntry>> _readSortedCatalog;
     private IReadOnlyList<SortPreviewEntry> _entries = Array.Empty<SortPreviewEntry>();
+    private readonly OutlinePageCache _outlines = new();
+    private SortProfile? _sortedProfile;
     private string? _error;
     private bool _refreshRequested;
     private int _page;
@@ -22,7 +24,7 @@ internal sealed class SortPreviewWindow
     private GUIStyle? _detailStyle;
     private GUIStyle? _fallbackStyle;
 
-    internal SortPreviewWindow(Func<IReadOnlyList<SortPreviewEntry>> readSortedCatalog)
+    internal SortPreviewWindow(Func<SortProfile, IReadOnlyList<SortPreviewEntry>> readSortedCatalog)
     {
         _readSortedCatalog = readSortedCatalog ?? throw new ArgumentNullException(nameof(readSortedCatalog));
     }
@@ -42,6 +44,8 @@ internal sealed class SortPreviewWindow
         IsOpen = false;
         _refreshRequested = false;
         _entries = Array.Empty<SortPreviewEntry>();
+        _outlines.Clear();
+        _sortedProfile = null;
         _error = null;
     }
 
@@ -54,6 +58,12 @@ internal sealed class SortPreviewWindow
             input.Use();
             Close();
             return;
+        }
+        if (!ReferenceEquals(_sortedProfile, InventorySortApi.CurrentProfile))
+        {
+            _page = 0;
+            _selected = -1;
+            _refreshRequested = true;
         }
         if (_refreshRequested) ReadCatalog();
 
@@ -74,8 +84,9 @@ internal sealed class SortPreviewWindow
     private void ReadCatalog()
     {
         _refreshRequested = false;
+        _sortedProfile = InventorySortApi.CurrentProfile;
         _error = null;
-        try { _entries = _readSortedCatalog() ?? Array.Empty<SortPreviewEntry>(); }
+        try { _entries = _readSortedCatalog(_sortedProfile) ?? Array.Empty<SortPreviewEntry>(); }
         catch (Exception error)
         {
             _entries = Array.Empty<SortPreviewEntry>();
@@ -150,7 +161,8 @@ internal sealed class SortPreviewWindow
         }
         float cell = grid.width / columns;
         int start = _page * capacity;
-        for (int i = 0; i < capacity && start + i < _entries.Count; i++)
+        int count = Math.Min(capacity, _entries.Count - start);
+        for (int i = 0; i < count; i++)
         {
             int index = start + i;
             var slot = new Rect(grid.x + i % columns * cell, grid.y + i / columns * rowHeight, cell - 3, rowHeight - 3);
@@ -160,6 +172,11 @@ internal sealed class SortPreviewWindow
             if (e.type == EventType.Repaint && !TryDrawSprite(icon, entry.Icon))
                 GUI.Label(icon, string.IsNullOrEmpty(entry.Name) ? "?" : entry.Name.Substring(0, 1), FallbackStyle);
             GUI.Label(new Rect(icon.xMax + 4, slot.y + 2, slot.xMax - icon.xMax - 8, slot.height - 4), entry.Name, NameStyle);
+        }
+        if (e.type == EventType.Repaint && SorterPlugin.ShowGroupOutlines && _sortedProfile != null)
+        {
+            var page = _outlines.Get(_sortedProfile, _entries, start, count, columns, entry => entry.Item);
+            GroupOutlineRenderer.Draw(page, columns, new Rect(grid.x, grid.y, cell, rowHeight));
         }
     }
 

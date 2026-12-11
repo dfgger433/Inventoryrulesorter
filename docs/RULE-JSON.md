@@ -9,8 +9,9 @@
 | `rules/` | 游戏启动时 | 已启用的规则，按文件名排序。用 `0001.json`、`0002.json` 等等宽编号控制先后。 |
 | `rules/tags/` | 游戏启动时 | 每条自定义标签一个 JSON 文件。 |
 | `rules/scripts/` | 随规则读取 | 动态 JavaScript，保存为 `.js` 文件并由 JSON 的 `scriptFile` 引用。 |
-| `default-tags/` | 游戏启动时 | 随包默认动态分组；玩家已有同名标签时保留玩家的定义。 |
-| `rule-candidates/` | 打开背包设置时 | **添加规则** 中的候选项。选中后点击 **保存更改**，规则才进入启用列表。 |
+| `rule-candidates/` | 打开背包设置时 | **Sort → 规则优先级 → + 添加规则** 中的候选项。选中后会加入窗口草稿，点 **保存更改** 生效。 |
+
+全新安装只启用「视觉同类相邻（JS）」。**+ 添加规则** 支持 `ModName`、`Name`、`Id`、`IdCluster`、`IdSimilarity`、静态 `Group` 和 `VisualSimilarity`。随包与自定义候选都遵循这个范围，随包 JavaScript 仅用于 `VisualSimilarity`。下文列出的规则类型都可手写 JSON 放入 `rules/`，旧版已启用的规则仍可加载。
 
 设置页保存时会按列表顺序重写启用规则的文件名，并把上一组存到 `rules.bak/`。自定义标签一条一个文件，脚本单独写入 `rules/scripts/`。如果直接编辑启用规则文件，重启游戏读取。编辑候选文件后重新打开设置页即可。
 
@@ -34,8 +35,10 @@
 | `EquipmentSlot` | 装备槽位，如 `hat`、`outertorso` | 槽位 ID |
 | `ModName` | 来源模组 | 优先使用 CUCoreLib 来源 ID。模组名称和 ID 也用于后续比较。 |
 | `Name` | 物品显示名称 | 当前语言下的名称 |
-| `Id` | 物品 ID | 物品 ID |
-| `IdCluster` | 将相同 ID 的实例排在一起，各组按 ID 首次出现的顺序排列 | 省略 |
+| `VisualSimilarity` | 默认按装备、工具、材料和其余物品分组，再用 JS 评分排列打平的物品。顶层 `scriptFile` 或 `script` 提供 `score(distance)`，也可包含 `classifyItem(item, context)`。[视觉分组与评分](<VISUAL-SIMILARITY.md>) | 省略 |
+| `Id` | 按物品 ID 排序 | 物品 ID |
+| `IdSimilarity` | 共享连续字符较多的物品 ID 优先相邻 | 省略 |
+| `IdCluster` | 聚拢相同 ID 的实例，各组按 ID 首次出现的顺序排列 | 省略 |
 | `Weight` | 重量 | 省略 |
 | `Value` | 价值 | 省略 |
 | `Condition` | 实例耐久状态 | 省略 |
@@ -45,9 +48,12 @@
 | `AmmoMaxRounds` | 当前供弹配置的总容量，枪械计入膛内位置 | 省略 |
 | `BatteryCharge` | 当前电量，使用原版电量单位 | 省略 |
 | `BatteryMaxCharge` | 电池满电容量，使用原版电量单位 | 省略 |
+| `MaterialRecipe` | 按递归配方中的基础材料归组，再按单件成品用量排序。[材料配方分组](<MATERIAL-RECIPE.md>) | 选填：优先排列的基础材料 ID |
 | `LiquidContents` | 先比较实际液体的制作性质，再比较液体成分 ID | 省略 |
 | `LiquidTotal` | 当前液体总量，单位为毫升 | 省略 |
 | `LiquidCapacity` | 液体容器容量，单位为毫升 | 省略 |
+| `ContainerGroup` | 只匹配固体储物容器，按最大承重（kg）排序 | 省略 |
+| `LiquidContainerGroup` | 只匹配液体容器，依次比较最大容量、当前液量、液体 ID | 省略 |
 
 文本比较忽略大小写。列出的值排在未列出的值前面。升序按数组从前到后排名，降序反转已列出的值。未列出的文本按常规文本顺序比较。缺失值在两种方向下都排在末尾。
 
@@ -63,19 +69,39 @@
 }
 ```
 
+### 物品 ID 相似度
+
+`IdSimilarity` 只读取物品 ID。它在前序规则打平的范围内，比较两个完整 ID 中**最长的连续公共子串**，忽略大小写。片段可以出现在不同位置，不能跳过中间字符，也不累加多段匹配。例如 `machete` 和 `TITANIUMmachete` 共享 7 个连续字符，比它们和 `rope` 的匹配更长，会优先相邻。
+
+每种非空 ID 先形成一组。不同 ID 之间优先连接共享片段更长的组，只有相邻链的两端还能连接；每组最多有两个邻居，因此不保证所有相似的 ID 都两两相邻。同分时优先原本更靠近的组，再按首次出现顺序决定先后。互不匹配时保留首次出现顺序。降序反转非空 ID 的组序，不会把相似的组拆开；空白或缺失 ID 始终排在末尾。同一 ID 的多个实例仍由后续规则排序。
+
+```json
+{ "name": "同系列零件相邻", "kind": "IdSimilarity", "descending": false }
+```
+
+在 **Sort → 规则优先级 → + 添加规则** 中选择 **物品 ID 相似度**，调整优先级后点 **保存更改**。也可把上例单独存入 `rules/` 并重启游戏，加载顺序由文件名决定。`Group` 可使用 `match.Id` 精确匹配物品，标签可使用静态 `itemIds`。[ID 相似度候选](<../rule-candidates/id-similarity.json>)
+
+需要不同 ID 仍按首次出现顺序、只聚拢相同 ID 时，请改用下面的 `IdCluster`。开发者调用 `RuleSorter.Sort` 或 `RuleSorter.CreateComparer(profile, inputOrder)` 时会按相似度排列；单参数 `RuleSorter.CreateComparer(profile)` 没有待排序的 ID 集合，这一阶段会回退到忽略大小写的 ID 字典序。
+
 ### 按物品 ID 聚拢
 
-在背包 **Sort → 添加规则** 中选择 **按物品 ID 聚拢**。用上下箭头调整它与其他规则的先后，选择升序或降序后点 **保存更改**。`IdCluster` 省略 `orderedValues`。[随包候选](<../rule-candidates/0025.json>)
+在 **+ 添加规则** 中选择 **按物品 ID 聚拢**，调整优先级后点 **保存更改**。也可在 `rules/` 下单独保存以下 JSON，重启游戏加载。[ID 聚拢候选](<../rule-candidates/id-cluster.json>)
+
+```json
+{ "name": "同款零件聚拢", "kind": "IdCluster" }
+```
 
 `IdCluster` 在前面规则全部打平的范围内，将相同物品 ID（忽略大小写）的实例排在一起，每个实例都单独保留。升序时，各组按该 ID 在此范围的输入中首次出现的顺序排列。降序反转非空 ID 的组序。空白或缺失 ID 的实例在两个方向都归入最后一组。后续规则只在每组内排序。
 
-例如，在 **自定义规则** 页用标签或图形编程创建「工具优先」，点 **排序阶段…**，优先级列表会选中这条分类规则。再通过 **添加规则** 启用「按物品 ID 聚拢」和「耐久状态」，用上下箭头将它们紧接在「工具优先」之后。假设工具组的输入依次是 `wrench`（耐久 80）、`hammer`（50）、`WRENCH`（20），聚拢和耐久均为升序时，结果是 `WRENCH`（20）、`wrench`（80）、`hammer`（50）。只将聚拢改为降序，`hammer` 就会排在两把扳手前面。每个阶段保存为单独的规则文件。
+例如，依次放置「工具优先」分组规则、自写的 `IdCluster` 和 `Condition` 耐久规则。假设工具组的输入依次是 `wrench`（耐久 80）、`hammer`（50）、`WRENCH`（20），聚拢和耐久均为升序时，结果是 `WRENCH`（20）、`wrench`（80）、`hammer`（50）。只将聚拢改为降序，`hammer` 就会排在两把扳手前面。每个阶段保存为单独的规则文件。
 
 其他 Mod 可调用 `RuleSorter.Sort`，或将原始输入顺序传给 `RuleSorter.CreateComparer(profile, inputOrder)`，以获得相同的簇序。单参数 `RuleSorter.CreateComparer(profile)` 没有输入顺序，按 ID 字典序排列各簇。
 
-### 液体内容排序
+### 容器分组
 
-在背包设置中添加 **液体内容排序（同性质优先）**。要让不同容器装着的同性质液体排在一起，把它移到容器名称、物品 ID 等规则之前。[随包候选](<../rule-candidates/0022.json>)
+手写规则可用 `ContainerGroup` 按最大承重排列固体储物容器，容器里的物品不计入承重比较。`LiquidContainerGroup` 包含空瓶，先比较最大容量，再比较当前液量，最后按实际液体 ID 从 A 到 Z 排列。`descending` 可反转前两项。混合液用排序、去重后的全部液体 ID 比较。其他物品排在容器之后，再按后续规则处理。
+
+### 液体内容排序
 
 `LiquidContents` 读取物品实例中含量大于零的液体。每种成分的制作性质来自液体注册定义的 `qualities`。例如，清水 `water` 和碳酸水 `carbonatedwater` 都具有 `water` 性质，会排在同一组。混合液取全部成分的性质并集，先将去重后的性质 ID 按字典序比较，同组再比较去重后的液体 ID 序列。比较忽略大小写，成分加入次序和毫升数均不影响结果。同配方的容器要按量细分，可把 `LiquidTotal` 放到下一条。
 
@@ -83,7 +109,7 @@
 
 ## 按标签创建规则
 
-背包设置中的 **自定义标签** 页按物品 ID 定义标签，一行一个。名称和 ID 匹配均忽略大小写。标签属于当前排序方案，每条标签保存为 `rules/tags/` 下的独立 JSON 文件，名称以 `name` 字段为准。例如：
+背包设置中的 **自定义标签** 页内置「材料」「工具」「装备」。可直接引用，也可添加物品 ID，一行一个。名称和 ID 匹配均忽略大小写。新建或修改过的标签保存为 `rules/tags/` 下的独立 JSON 文件，名称以 `name` 字段为准。例如：
 
 ```json
 {
@@ -92,7 +118,7 @@
 }
 ```
 
-需要动态判断时，把脚本保存为 `rules/scripts/` 下的 `.js` 文件，并在标签 JSON 中用 `scriptFile` 引用；也可以直接写内嵌 `script` 字符串。
+动态判断使用返回布尔值的具名 JS 函数 `matches(item, context)`。把脚本保存为 `rules/scripts/` 下的 `.js` 文件，并在标签 JSON 中用 `scriptFile` 引用；也可以直接写内嵌 `script` 字符串。
 
 ```json
 {
@@ -104,10 +130,13 @@
 
 ```js
 // rules/scripts/workbench.js
-return group("工具") || (quality("hammering") && role("tool"));
+function matches(item, context) {
+    const canHammer = Object.hasOwn(item.qualities, "hammering");
+    return context.group("工具") || (canHammer && item.roles.includes("tool"));
+}
 ```
 
-**自定义规则** 页可以把自定义标签和物品自带标签排列成优先级。下面的规则在升序下先匹配自定义标签「工具」，再匹配物品定义里的 `material`。`CustomTag` 从方案的成员表查物品 ID，`Tag` 从物品本身的 `Tags` 查标签，因此同名标签也可以分别引用。
+在 **Sort → 自定义规则 → + 新建规则** 中可按标签创建分组。在右侧 **自定义** 选择自定义标签，或在 **原版 / 模组** 选择物品自带的标签。点 **排序阶段…** 可查看规则优先级，点 **保存更改** 生效。下面的规则在升序下先匹配自定义标签「工具」，再匹配自定义标签「材料」。`CustomTag` 查询方案中的静态 ID 和脚本，`Tag` 查询物品自带的标签。
 
 ```json
 {
@@ -115,7 +144,7 @@ return group("工具") || (quality("hammering") && role("tool"));
   "name": "工具与材料优先",
   "groups": [
     { "name": "工具", "match": { "CustomTag": ["工具"] } },
-    { "name": "材料", "match": { "Tag": ["material"] } }
+    { "name": "材料", "match": { "CustomTag": ["材料"] } }
   ]
 }
 ```
@@ -124,7 +153,9 @@ return group("工具") || (quality("hammering") && role("tool"));
 
 ## 按自定义分组排序
 
-`kind` 写为 `Group`。`groups` 按优先级排列，每组包含非空的 `name`，以及 `match`、`script` 或 `scriptFile` 之一。`match` 至少包含一个字段，每个字段的值都是非空字符串数组。动态脚本建议保存为单独的 `.js` 文件并由 `scriptFile` 引用，路径相对于规则目录；手写文件也可以继续使用内嵌 `script` 字符串。
+`kind` 写为 `Group`。`groups` 按优先级排列，每组包含非空的 `name`，以及 `match`、`script` 或 `scriptFile` 之一。`match` 至少包含一个字段，每个字段的值都是非空字符串数组。可用 `script` 内嵌 `matches(item, context)`，也可用 `scriptFile` 引用单独的 `.js`，路径相对于规则目录。
+
+已启用、使用 `matches(item, context)` 的自定义 JS 分组仍可运行。在 **Sort → 自定义规则** 中选择已有的单组 JS 规则，可修改其脚本并保存。新增 JS 分组或修改多组规则的条件时，编辑 `rules/` 中的 JSON，再重启游戏。标签脚本可在 **Sort → 自定义标签 → JavaScript** 中新建和编辑。[JavaScript 写法与兼容说明](<DYNAMIC-TAGS.md>)
 
 支持 `Id`、`Name`、`Category`、`EquipmentSlot`、`ModId`、`ModName`、`Tag`、`CustomTag`、`Quality`、`AmmoType`、`BatteryType`、`Liquid`。支持状态字段 `AmmoRounds`、`AmmoMaxRounds`、`BatteryCharge`、`BatteryMaxCharge`、`LiquidTotal`、`LiquidCapacity`，以及 `HasAmmo`、`HasBattery`、`HasLiquid`。其中 `Tag` 匹配物品的任意一个标签，`Quality` 匹配制作性质 ID，`Liquid` 匹配容器里的液体 ID，`ModId` 匹配稳定来源 ID。多个字段必须同时满足。同一字段的数组中匹配任意一个值即可。匹配使用忽略大小写的完整文本。
 
@@ -155,7 +186,7 @@ return group("工具") || (quality("hammering") && role("tool"));
 }
 ```
 
-绷带先匹配第一组。其他 `medical` 物品进入第二组。其余物品排在两组之后。在设置页可以修改排序方向和调整整条规则的优先级。用 JSON 编辑分组条件。[随包候选示例](<../rule-candidates/0011.json>) · [制作性质候选](<../rule-candidates/0012.json>) · [弹药状态候选](<../rule-candidates/0013.json>) · [电池状态候选](<../rule-candidates/0014.json>) · [液体状态候选](<../rule-candidates/0015.json>) · [原版扫描清单](<VANILLA-CLASSIFICATION.md>)
+绷带先匹配第一组。其他 `medical` 物品进入第二组。其余物品排在两组之后。在 **规则优先级** 页可以修改排序方向和调整整条规则的优先级。用 JSON 编辑此例的分组条件。[静态分组候选示例](<../rule-candidates/0011.json>) · [原版扫描清单](<VANILLA-CLASSIFICATION.md>)
 
 ## 给规则作者和 Mod 开发者
 

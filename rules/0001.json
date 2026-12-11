@@ -1,17 +1,6 @@
 {
-  "name": "物品类别",
-  "kind": "Category",
+  "name": "视觉同类相邻（JS）",
+  "kind": "VisualSimilarity",
   "descending": false,
-  "orderedValues": [
-    "container",
-    "custom",
-    "drug",
-    "food",
-    "medical",
-    "tool",
-    "trash",
-    "unobtainable",
-    "utility",
-    "water"
-  ]
+  "scriptFile": "scripts/visual-similarity.js"
 }

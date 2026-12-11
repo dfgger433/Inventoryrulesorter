@@ -35,12 +35,12 @@ try {
     }
 
     $required = @('InventoryRuleSorter.dll', 'README.md', 'docs/MATERIAL-PACK-STRUCTURE.md', 'docs/RULE-JSON.md', 'docs/inventory-rule.schema.json', 'docs/VANILLA-CLASSIFICATION.md',
-        'docs/DYNAMIC-TAGS.md', 'docs/GRAPH-API.md', 'Acornima.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'licenses/Acornima.txt', 'licenses/System.Runtime.CompilerServices.Unsafe.txt',
-        'default-tags/dynamic-tools.json', 'default-tags/scripts/dynamic-tools.js')
-    foreach ($directory in 'rules', 'rule-candidates') {
-        $sources = @(Get-ChildItem -LiteralPath (Join-Path $root $directory) -File -Filter '*.json')
-        if ($sources.Count -eq 0) { throw "No rule files in $directory." }
-        foreach ($file in $sources) { $required += "$directory/$($file.Name)" }
+        'docs/DYNAMIC-TAGS.md', 'docs/GRAPH-API.md', 'Jint.dll', 'licenses/Jint.txt', 'Acornima.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'licenses/Acornima.txt', 'licenses/System.Runtime.CompilerServices.Unsafe.txt',
+        'docs/VISUAL-SIMILARITY.md', 'rules/0001.json', 'rules/scripts/visual-similarity.js',
+        'rule-candidates/visual-similarity.json', 'rule-candidates/scripts/visual-similarity.js')
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'rule-candidates') -Recurse -File -Include '*.json', '*.js') {
+        $relative = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
+        $required += $relative
     }
     foreach ($pack in 'default', 'modernity_dark') {
         $required += "resourcepacks/$pack/pack.json"

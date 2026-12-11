@@ -1,22 +1,26 @@
 using System;
 using System.IO;
 using BepInEx;
+using BepInEx.Configuration;
 using HarmonyLib;
 
 namespace InventoryRuleSorter;
 
-[BepInPlugin(Guid, "Inventory Rule Sorter", "0.4.0")]
+[BepInPlugin(Guid, "Inventory Rule Sorter", "0.8.0")]
 [BepInDependency(CoreLibGuid)]
 [BepInDependency("casualtiesunknown.notenoughitems", BepInDependency.DependencyFlags.SoftDependency)]
 internal sealed partial class SorterPlugin : BaseUnityPlugin
 {
     internal const string Guid = "casualtiesunknown.inventoryrulesorter";
     internal const string CoreLibGuid = "net.cucorelib";
+    private static ConfigEntry<bool>? groupOutlines;
+    internal static bool ShowGroupOutlines => groupOutlines?.Value == true;
     private Harmony? harmony;
     private string rulesDirectory = string.Empty;
 
     private void Awake()
     {
+        groupOutlines = Config.Bind("Debug", "ShowGroupOutlines", false, "Outline the active sorting groups in the inventory preview and NEI catalog.");
         rulesDirectory = Path.Combine(Path.GetDirectoryName(Info.Location)!, "rules");
         try
         {
@@ -30,6 +34,7 @@ internal sealed partial class SorterPlugin : BaseUnityPlugin
 
         harmony = new Harmony(Guid);
         GameItemCatalog.Install(harmony);
+        NeiGroupOutlines.Install(harmony, message => Logger.LogWarning(message));
         SetupUi();
         Logger.LogInfo("Inventory Rule Sorter is ready.");
     }

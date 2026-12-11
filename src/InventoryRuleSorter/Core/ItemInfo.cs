@@ -138,7 +138,43 @@ namespace InventoryRuleSorter
         /// <summary>Gets the crafting quality amounts indexed by case-insensitive quality ID.</summary>
         public IReadOnlyDictionary<string, double> CraftingQualities { get; }
 
+        internal MaterialFamily? MaterialGrouping { get; private set; }
+
+        internal ItemInfo WithMaterialFamily(MaterialFamily family)
+        {
+            var copy = (ItemInfo)MemberwiseClone();
+            copy.MaterialGrouping = family;
+            return copy;
+        }
+
         private CraftingRole? craftingRoles;
+        private IReadOnlyDictionary<string, CraftingRole>? recipes;
+
+        /// <summary>Creates a snapshot with recipe result IDs and the item's corresponding roles.</summary>
+        /// <param name="associations">Result IDs and roles from the game recipe registry, or null if unavailable.</param>
+        /// <returns>A snapshot with immutable recipe associations.</returns>
+        public ItemInfo WithRecipeAssociations(IEnumerable<KeyValuePair<string, CraftingRole>>? associations)
+        {
+            var copy = (ItemInfo)MemberwiseClone();
+            if (associations == null) { copy.recipes = null; return copy; }
+            var result = new Dictionary<string, CraftingRole>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in associations)
+            {
+                if (string.IsNullOrWhiteSpace(pair.Key) || pair.Value == CraftingRole.None) continue;
+                string id = pair.Key.Trim();
+                result.TryGetValue(id, out var previous);
+                result[id] = previous | pair.Value;
+            }
+            copy.recipes = new System.Collections.ObjectModel.ReadOnlyDictionary<string, CraftingRole>(result);
+            return copy;
+        }
+
+        internal bool MatchesRecipe(string? resultId, CraftingRole role)
+        {
+            if (recipes == null) return false;
+            if (resultId != null) return recipes.TryGetValue(resultId, out var roles) && (roles & role) != 0;
+            return recipes.Values.Any(roles => (roles & role) != 0);
+        }
 
         /// <summary>Gets the item's solid recipe input roles, or null if recipes have not been read.</summary>
         public CraftingRole? CraftingRoles => craftingRoles;
@@ -198,8 +234,36 @@ namespace InventoryRuleSorter
             new ItemInfo(Id, Name, ModName, IsVanilla, Category, EquipmentSlot, Weight, Value, Condition, Count,
                 RegistryOrder, ModId, Tags, Wearable, CraftingQualities, ammoRounds, ammoMaxRounds, ammoType,
                 batteryCharge, batteryMaxCharge, batteryType, liquidTotal, liquidCapacity, liquidContents)
-            { craftingRoles = this.craftingRoles, IconName = this.IconName, IconAspect = this.IconAspect,
-                IconShape = this.IconShape, WearableVisualOffset = this.WearableVisualOffset };
+            { craftingRoles = this.craftingRoles, recipes = this.recipes, IconName = this.IconName, IconAspect = this.IconAspect,
+                IconShape = this.IconShape, WearableVisualOffset = this.WearableVisualOffset, MaterialGrouping = this.MaterialGrouping,
+                IsContainer = this.IsContainer, ContainerCapacity = this.ContainerCapacity,
+                IsLiquidContainer = this.IsLiquidContainer || liquidCapacity.HasValue || liquidContents != null || liquidTotal.HasValue,
+                LiquidCapacity = liquidCapacity.HasValue ? FiniteOrMissing(liquidCapacity) : this.LiquidCapacity };
+
+        /// <summary>Gets whether the item has a solid-storage component.</summary>
+        internal bool IsContainer { get; private set; }
+
+        /// <summary>Gets the total weight the solid-storage component can hold, in kilograms.</summary>
+        internal double? ContainerCapacity { get; private set; }
+
+        /// <summary>Gets whether the item is a liquid container, even if it is empty.</summary>
+        internal bool IsLiquidContainer { get; private set; }
+
+        /// <summary>Returns a snapshot with the item's storage capabilities.</summary>
+        /// <param name="isContainer">Whether the item has a solid-storage component.</param>
+        /// <param name="containerCapacity">Maximum storage weight in kilograms, or null if unknown.</param>
+        /// <param name="isLiquidContainer">Whether the item can hold liquids.</param>
+        /// <param name="liquidCapacity">Maximum liquid capacity in milliliters, or null if unknown.</param>
+        /// <returns>A snapshot with the supplied storage capabilities.</returns>
+        public ItemInfo WithContainerInfo(bool isContainer, double? containerCapacity, bool isLiquidContainer, double? liquidCapacity)
+        {
+            var copy = (ItemInfo)MemberwiseClone();
+            copy.IsContainer = isContainer;
+            copy.ContainerCapacity = isContainer && containerCapacity >= 0 ? FiniteOrMissing(containerCapacity) : null;
+            copy.IsLiquidContainer = isLiquidContainer;
+            copy.LiquidCapacity = isLiquidContainer && liquidCapacity >= 0 ? FiniteOrMissing(liquidCapacity) : null;
+            return copy;
+        }
 
         /// <summary>Gets the item's position in the source registry, if available.</summary>
         public int? RegistryOrder { get; }
@@ -226,7 +290,7 @@ namespace InventoryRuleSorter
         public double? LiquidTotal { get; }
 
         /// <summary>Gets the liquid container capacity, if available.</summary>
-        public double? LiquidCapacity { get; }
+        public double? LiquidCapacity { get; private set; }
 
         /// <summary>Gets liquid IDs and amounts currently in a container.</summary>
         public IReadOnlyDictionary<string, double> LiquidContents { get; }

@@ -47,22 +47,24 @@
 | `meat` | `burger`、`pizzaslice`、`bucketofchicken`、`steak`、`pemmican`、`fleshchunk`、`paprikash`、`experimentflesh`、`animalflesh`、`internalorgans`、`blobflesh` | 1 | 肉类 |
 | `flour` | `ryeflour` | 1 | 面粉 |
 
-规则 `Quality` 按物品是否具有对应性质 ID 来匹配。制作配方会进一步比较所需等级：`cutting:4` 是等级至少为 4 的切割工具，配方还可能要求 `destroyItem = false` 来表示工具不消耗。因此「有 `cutting` 性质」表示具备该能力；具体某个配方是否接受该工具，还要比较性质等级和该配方的要求。
+规则 `Quality` 按物品是否具有对应性质 ID 来匹配。制作配方还会比较数值：`cutting:4` 要求输入提供至少 4 级切割性质。具有切割能力不等于属于默认视觉工具组，也不说明使用后是否消耗。
 
-当前公开元数据 `ItemInfo.CraftingQualities` 保存每个物品的性质 ID 与数值。当前 JSON `Quality` 分组按性质 ID 匹配，后续如果需要区分工具等级，可以增加 `QualityAtLeast` 规则条件。当前扫描不会把容器内子物品展开为分类字段，也不会生成容器内容规则。
+公开元数据 `ItemInfo.CraftingQualities` 保存每个物品的性质 ID 与数值。JSON `Quality` 分组按性质 ID 匹配。需要区分等级时，自写 JavaScript 分组可以用 `item.qualities.cutting >= 4` 判断切割等级。当前扫描不会把容器内子物品展开为分类字段，也不会生成容器内容规则。
 
 ## 配方与运行时组件
 
 原版配方分类为 `Materials`、`Tools`、`Medicine`、`Utilities`、`Food`，共 137 个配方。`RecipeItem.quality` 表示所需制作性质，`minimumCondition` 表示最低状态，`destroyItem` 表示输入是否消耗，`specificId` 表示指定物品，`isLiquid` 表示液体输入。
 
-`cutting` 和 `hammering` 的配方输入多数设置 `destroyItem = false`，表示工具只提供制作能力。`rippable`、`dressing`、`flammable`、`foliage`、`meat` 和 `produce` 通常代表被消耗的材料。`nails` 同时存在保留工具和消耗材料的配方。
+`cutting` 和 `hammering` 的配方输入多用 `destroyItem = false`，即不直接销毁输入，不代表没有消耗：固体性质输入仍会扣耐久，耗尽后物品可能消失。例如铁钉（`nails=5`）制作材料包时扣 20%，帆布（`rippable=1`）撕绷带时扣 100%。这两者和能捶打的木棍都有 `material` 标签，不会仅因配方保留该输入而进入默认视觉工具组。
+
+在本次扫描的 300 个原版定义中，27 个有 `tool` 类别或标签且不带 `material` 标签。脆弱小刀（`flimsyknife`）类别虽是 `custom`，但带 `tool` 标签，与粗制菜刀（`crudecleaver`）同属切割工具；切割等级 8 先于 40。反例是营火（`campfire`）：它有 `heatsource=20`，能在配方中提供热量，但没有 `tool` 类别或标签，不是默认视觉工具。[默认分组与等级顺序](<VISUAL-SIMILARITY.md#分组顺序>)
 
 液体性质来自 `Liquids.Registry` 的 `LiquidType.qualities`。液体容器的实时内容来自 `WaterContainerItem.stack`，因此静态物品排序读取 `ItemInfo.qualities`，液体容器内容需要结合实例状态判断。
 
 其他可用于分类的运行时信息包括 `Container.itemCount`、`Container.tagRestriction`、`BatteryItem.batteryType`、`BatteryItem.preset`、`AmmoScript.itemType`、`AmmoScript.ammoType`、`AmmoScript.rounds`、`AmmoScript.maxRounds`、枪械的 `roundsInMag`、`magCapacity`、`roundInChamber` 和 `LightItem` 组件。当前适配层会把弹药余量、电池电量、液体总量、容量和液体 ID 写入 `ItemInfo`。弹药枪械的余量包含弹匣余量和膛内的一发。容器内普通子物品不展开。
 
-## 已加入的候选规则
+## 按制作性质分组
 
-候选规则 [0012.json](<../rule-candidates/0012.json>) 使用 `Quality` 和 `Tag` 分组，顺序为同时带工具标签且可切割、可切割、可捶打、可撕碎。规则加载后可以在设置页启用。分组条件使用完整文本并忽略大小写，匹配到第一组即停止。
+可用自定义 `Group` 规则的 `Quality` 条件匹配可切割、可捶打、可撕碎的物品。每件物品进入第一个命中的组。[分组规则 JSON](<RULE-JSON.md#按自定义分组排序>) · [视觉分组顺序](<VISUAL-SIMILARITY.md#分组顺序>)
 
 扫描不会把 `usable`、`wearable`、`rec` 等布尔或数值字段自动塞入 `tags`。这些字段仍保留在游戏适配层，避免丢失语义。当前 JSON 分组面向稳定的文本属性和制作性质。
