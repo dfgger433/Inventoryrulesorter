@@ -24,7 +24,7 @@
     <Reference Include="$(BepInExDir)/core/BepInEx.dll;$(BepInExDir)/core/0Harmony.dll;$(CUCoreLibPath)" Private="false" />
     <Reference Include="$(ManagedDir)/Assembly-CSharp.dll;$(ManagedDir)/Newtonsoft.Json.dll;$(ManagedDir)/UnityEngine.dll;$(ManagedDir)/UnityEngine.CoreModule.dll;$(ManagedDir)/UnityEngine.Physics2DModule.dll;$(ManagedDir)/UnityEngine.IMGUIModule.dll;$(ManagedDir)/UnityEngine.ImageConversionModule.dll;$(ManagedDir)/UnityEngine.InputLegacyModule.dll;$(ManagedDir)/UnityEngine.TextRenderingModule.dll;$(ManagedDir)/UnityEngine.UIModule.dll;$(ManagedDir)/UnityEngine.UI.dll;$(ManagedDir)/UnityEngine.UIElementsModule.dll;$(ManagedDir)/Unity.TextMeshPro.dll" Private="false" />
     <Content Include="../../resourcepacks/**/*" Link="resourcepacks/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../rules/visual-similarity.json" Link="rules/visual-similarity.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../rules/mod-name.json;../../rules/visual-similarity.json" Link="rules/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../rules/scripts/visual-similarity.js" Link="rules/scripts/visual-similarity.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../rule-candidates/visual-similarity.json;../../rule-candidates/item-id.json;../../rule-candidates/id-cluster.json;../../rule-candidates/id-similarity.json" Link="rule-candidates/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../rule-candidates/scripts/visual-similarity.js" Link="rule-candidates/scripts/visual-similarity.js" CopyToOutputDirectory="PreserveNewest" />
