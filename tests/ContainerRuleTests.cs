@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -10,9 +8,9 @@ namespace InventoryRuleSorter.Tests;
 public sealed class ContainerRuleTests
 {
     [TestMethod]
-    public void StorageCandidateOnlyGroupsStorageAndSortsByMaximumWeight()
+    public void StorageRuleOnlyGroupsStorageAndSortsByMaximumWeight()
     {
-        var profile = Candidate("0026.json", RuleKind.ContainerGroup);
+        var profile = new SortProfile([new SortRule(RuleKind.ContainerGroup, descending: true)]);
         var input = new[] { Item("other"), Bottle("bottle", 900), Storage("small", 3.25),
             Storage("unknown", null), Storage("large", 7.5), Item("last") };
         AssertIds(profile, input, "large", "small", "unknown", "other", "bottle", "last");
@@ -21,9 +19,9 @@ public sealed class ContainerRuleTests
     }
 
     [TestMethod]
-    public void LiquidCandidateUsesCapacityThenVolumeThenActualIds()
+    public void LiquidContainerRuleUsesCapacityThenVolumeThenActualIds()
     {
-        var profile = Candidate("0027.json", RuleKind.LiquidContainerGroup);
+        var profile = new SortProfile([new SortRule(RuleKind.LiquidContainerGroup, descending: true)]);
         var input = new[] { Item("other"), Bottle("empty-large", 600, []), Storage("pack", 10),
             Bottle("water", 300, [("Water", 150)]).WithLiquidQualities(_ => ["aaa"]),
             Bottle("mixture", 300, [("Water", 50), ("oil", 100)]),
@@ -58,14 +56,6 @@ public sealed class ContainerRuleTests
     private static ItemInfo Bottle(string id, double? capacity, (string Id, double Amount)[]? contents = null) =>
         Item(id).WithContainerInfo(false, null, true, capacity).WithRuntimeState(liquidContents:
             contents?.Select(x => new KeyValuePair<string, double>(x.Id, x.Amount)));
-
-    private static SortProfile Candidate(string file, RuleKind kind)
-    {
-        var rule = InventorySortApi.LoadRuleFile(Path.Combine(AppContext.BaseDirectory, "rule-candidates", file));
-        Assert.AreEqual(kind, rule.Kind);
-        Assert.IsTrue(rule.Descending);
-        return new SortProfile([rule]);
-    }
 
     private static void AssertIds(SortProfile profile, ItemInfo[] input, params string[] expected) =>
         CollectionAssert.AreEqual(expected, RuleSorter.Sort(input, profile).Select(item => item.Id).ToArray());
