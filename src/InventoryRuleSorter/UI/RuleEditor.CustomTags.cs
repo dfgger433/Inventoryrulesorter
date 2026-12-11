@@ -19,9 +19,7 @@ internal sealed partial class RuleEditor
         """;
     private const string MaterialsTagScript = """
         function matches(item, context) {
-            return Object.keys(item.qualities).length > 0
-                && item.roles.includes('material')
-                && !item.roles.includes('tool');
+            return !context.group('工具') && !context.group('装备') && item.isRecipeMaterial;
         }
         """;
     private static readonly char[] TagLineBreaks = { '\r', '\n' };
