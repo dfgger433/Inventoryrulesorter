@@ -49,6 +49,33 @@ public sealed class RecipeRoleIndexTests
         Assert.AreEqual(CraftingRole.None, index.GetRoles("bottle", [new("water")]));
     }
 
+    [TestMethod]
+    public void JavaScriptRecognizesRecipeResultIdsAndSolidRoles()
+    {
+        var index = new RecipeRoleIndex([
+            new Recipe { result = new GameAssembly::RecipeResult { id = "plank" }, items = [
+                new RecipeItem { specific = true, specificId = "wood" },
+                new RecipeItem { quality = new CraftingQuality("cutting", 2), destroyItem = false },
+                new RecipeItem { specific = true, specificId = "water", isLiquid = true },
+            ] },
+            new Recipe { result = new GameAssembly::RecipeResult { id = "juice", isLiquid = true }, items = [
+                new RecipeItem { specific = true, specificId = "wood" },
+            ] },
+        ]);
+        bool Matches(string id, string condition, params CraftingQuality[] qualities)
+        {
+            var item = index.Apply(new ItemInfo(id, id, null, true, null, null), [.. qualities]);
+            return JavaScriptRule.Compile("function matches(item) { return " + condition + "; }")
+                .Evaluate(item.WithRuntimeState(), _ => false);
+        }
+        Assert.IsTrue(Matches("wood", "item.hasRecipe() && item.hasRecipe(' Plank ', 'material') && item.hasRecipe('juice') && !item.hasRecipe('plank', 'tool')"));
+        Assert.IsTrue(Matches("saw", "item.hasRecipe('plank', 'tool') && !item.hasRecipe('plank', 'material')", new CraftingQuality("cutting", 2)));
+        Assert.IsTrue(Matches("plank", "item.hasRecipe('plank', 'product') && !item.hasRecipe('plank', 'invalid')"));
+        Assert.IsFalse(Matches("saw", "item.hasRecipe()", new CraftingQuality("cutting", 1)));
+        Assert.IsFalse(Matches("juice", "item.hasRecipe()"));
+        Assert.IsFalse(Matches("water", "item.hasRecipe('plank')"));
+    }
+
     private static RecipeRoleIndex Index(params RecipeItem[] slots) =>
         new([new Recipe { items = [.. slots] }]);
 }

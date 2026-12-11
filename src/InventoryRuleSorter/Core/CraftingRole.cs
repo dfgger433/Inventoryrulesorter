@@ -12,4 +12,6 @@ public enum CraftingRole
     Tool = 1,
     /// <summary>A matching slot consumes the item.</summary>
     Material = 2,
+    /// <summary>The item is an output of a loaded recipe.</summary>
+    Product = 4,
 }
