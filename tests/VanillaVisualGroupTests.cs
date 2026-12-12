@@ -15,7 +15,7 @@ public class VanillaVisualGroupTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public void PurposeGroupsUnitePreviouslySeparateBandsAfterExistingFamilies(bool descending)
+    public void MaterialsStayTogetherAfterPurposeGroupsAndBeforeUngroupedItems(bool descending)
     {
         var rule = Visual.WithDirection(descending);
         var profile = new SortProfile([rule]);
@@ -32,8 +32,8 @@ public class VanillaVisualGroupTests
 
         ItemInfo[] input = [unknown, torn, family, tool, bag, material, equipment, bandage];
         var sorted = RuleSorter.Sort(input, profile);
-        CollectionAssert.AreEqual(new[] { "equipment:belt", "tool:none", "material:group:grain", "vanilla:02:bags",
-            "vanilla:13:dressings", "vanilla:13:dressings", "material", "other" },
+        CollectionAssert.AreEqual(new[] { "equipment:belt", "tool:none", "vanilla:02:bags",
+            "vanilla:13:dressings", "vanilla:13:dressings", "material:group:grain", "material", "other" },
             sorted.Select(item => OutlinePage.Value(item, rule, profile)).ToArray());
     }
 
