@@ -48,7 +48,10 @@ namespace InventoryRuleSorter
             }
             else comparer = CreateComparer(profile);
 
-            return Array.AsReadOnly(entries.OrderBy(entry => entry.Info, comparer).Select(entry => entry.Item).ToArray());
+            var ordered = entries.OrderBy(entry => entry.Info, comparer).ToArray();
+            if (SortDebugLogger.Enabled)
+                SortDebugLogger.LogSort(profile, Array.ConvertAll(ordered, entry => entry.Info));
+            return Array.AsReadOnly(Array.ConvertAll(ordered, entry => entry.Item));
         }
 
         /// <summary>Creates a comparer for external use with caller-defined sorting and tie-breakers.</summary>

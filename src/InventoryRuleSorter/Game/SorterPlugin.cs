@@ -14,14 +14,19 @@ internal sealed partial class SorterPlugin : BaseUnityPlugin
     internal const string Guid = "casualtiesunknown.inventoryrulesorter";
     internal const string CoreLibGuid = "net.cucorelib";
     private static ConfigEntry<bool>? groupOutlines;
+    private static ConfigEntry<bool>? debugLogging;
     internal static bool ShowGroupOutlines => groupOutlines?.Value == true;
+    internal static bool DebugLogging => debugLogging?.Value == true;
     private Harmony? harmony;
     private string rulesDirectory = string.Empty;
 
     private void Awake()
     {
+        string pluginDirectory = Path.GetDirectoryName(Info.Location)!;
         groupOutlines = Config.Bind("Debug", "ShowGroupOutlines", false, "Outline the active sorting groups in the inventory preview and NEI catalog.");
-        rulesDirectory = Path.Combine(Path.GetDirectoryName(Info.Location)!, "rules");
+        debugLogging = Config.Bind("Debug", "DebugLogging", false, "Create a debug folder next to the plugin DLL and store material grouping and sorting logs.");
+        SortDebugLogger.Configure(pluginDirectory, DebugLogging, message => Logger.LogWarning(message));
+        rulesDirectory = Path.Combine(pluginDirectory, "rules");
         try
         {
             InventorySortApi.SetCurrentProfile(ProfileStore.LoadWithDefaults(rulesDirectory));
