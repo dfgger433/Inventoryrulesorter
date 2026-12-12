@@ -259,6 +259,15 @@ namespace InventoryRuleSorter
 
         internal bool MatchesGroup(ItemInfo item, RuleGroup group) => matcher.Matches(item, group);
 
+        internal bool HasSourceRule(ItemInfo item)
+        {
+            foreach (var rule in Rules)
+                foreach (var group in rule.Groups)
+                    if ((group.Match.ContainsKey(RuleMatchField.ModId) || group.Match.ContainsKey(RuleMatchField.ModName)) &&
+                        MatchesGroup(item, group)) return true;
+            return false;
+        }
+
         /// <summary>Gets a profile that preserves input order.</summary>
         public static SortProfile Empty { get; } = new SortProfile(Array.Empty<SortRule>());
 

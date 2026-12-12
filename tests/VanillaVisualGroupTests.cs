@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -44,10 +45,102 @@ public class VanillaVisualGroupTests
         var addon = new ItemInfo("bandage", null, "Addon", false, "medical", null);
         var addonMaterial = new ItemInfo("rippeddressing", null, "Addon", false, "medical", null, tags: ["material"]);
         Assert.AreEqual("other", OutlinePage.Value(addon, rule, profile));
-        Assert.AreEqual("material", OutlinePage.Value(addonMaterial, rule, profile));
+        Assert.AreEqual("other", OutlinePage.Value(addonMaterial, rule, profile));
 
         var vanilla = new ItemInfo("bandage", null, null, true, "medical", null);
         var custom = SortRule.VisualSimilarity("function classifyItem(item, context) { return 'other'; } function score(distance) { return 0; }");
         Assert.AreEqual("other", OutlinePage.Value(vanilla, custom, new SortProfile([custom])));
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public void ContainerBandsUseMaximumCapacityBeforeContentsAndRecipe(bool vanilla, bool descending)
+    {
+        var rule = Visual.WithDirection(descending);
+        var profile = new SortProfile([rule]);
+        ItemInfo Make(string id, string? category = null, string? slot = null) =>
+            new(id, id, "Source", vanilla, category, slot, modId: "sample");
+        ItemInfo Storage(string id, double? kg) => Make(id).WithContainerInfo(true, kg, false, null);
+        ItemInfo Liquid(string id, double? ml, string? contents = null) => Make(id)
+            .WithContainerInfo(false, null, true, ml).WithRuntimeState(liquidContents:
+                contents == null ? [] : [new(contents, 10)]);
+        var equipment = Make("belt", slot: "belt").WithContainerInfo(true, 40, false, null);
+        var tool = Make("tool", "tool").WithContainerInfo(false, null, true, 15);
+        var small = Storage("z", 1.25);
+        var big = Storage("a", 15).WithRecipeAssociations([new("z", CraftingRole.Material)]);
+        var tiny = Liquid("waterjug", 25);
+        var oil = Liquid("oil", 500, "oil");
+        var water = Liquid("water", 500, "water");
+        var empty = Liquid("empty", 500);
+        var material = Make("part").WithMaterialFamily(null, tier: (true, 1), dependencyGroup: "family")
+            .WithRecipeAssociations([new("part", CraftingRole.Product)]);
+        ItemInfo[] expected = [equipment, tool, small, big, Storage("unknown", null), tiny, oil, water, empty,
+            Liquid("missing", null, "oil"), material, Make("other")];
+        CollectionAssert.AreEqual(expected, RuleSorter.Sort(expected.Reverse(), profile).ToArray());
+        Assert.AreEqual("container", OutlinePage.Value(small, rule, profile));
+        Assert.AreEqual("liquid-container", OutlinePage.Value(tiny, rule, profile));
+        Assert.AreEqual(vanilla ? "material:group:family" : "recipe", OutlinePage.Value(material, rule, profile));
+    }
+
+    [TestMethod]
+    public void ModFallbackOrdersConsumedInputsAcrossFamiliesAndLeavesToolOnlyItemsLast()
+    {
+        var rule = Visual;
+        var profile = new SortProfile([rule]);
+        ItemInfo Part(string id, string family, int tier) => new ItemInfo(id, id, "Addon", false, null, null,
+            modId: "sample", tags: ["material"]).WithMaterialFamily(null, tier: (true, tier), dependencyGroup: family);
+        var raw = Part("zzz", "z", 30).WithRecipeAssociations([new("middle", CraftingRole.Material)]);
+        var middle = Part("middle", "m", 20).WithRecipeAssociations([new("aaa", CraftingRole.Material)]);
+        var extra = Part("extra", "z", 25).WithRecipeAssociations([new("aaa", CraftingRole.Material)]);
+        var product = Part("aaa", "a", 1).WithRecipeAssociations([new("aaa", CraftingRole.Product)]);
+        var retained = Part("held", "a", 0).WithRecipeAssociations([new("aaa", CraftingRole.Tool)]);
+        var order = RuleSorter.Sort([retained, product, middle, extra, raw], profile).ToList();
+        Assert.IsTrue(order.IndexOf(raw) < order.IndexOf(middle));
+        Assert.IsTrue(order.IndexOf(middle) < order.IndexOf(product));
+        Assert.IsTrue(order.IndexOf(extra) < order.IndexOf(product));
+        Assert.AreSame(retained, order.Last());
+        Assert.AreEqual("other", OutlinePage.Value(retained, rule, profile));
+    }
+
+    [TestMethod]
+    public void ExplicitModRuleExemptsOnlyMatchingItemsFromTheDefaultFallback()
+    {
+        var rule = Visual;
+        var group = new RuleGroup("Special", new Dictionary<RuleMatchField, IReadOnlyList<string>>
+        {
+            [RuleMatchField.ModId] = ["sample"], [RuleMatchField.Tag] = ["chosen"]
+        });
+        var profile = new SortProfile([new SortRule([group]), rule]);
+        ItemInfo Make(string mod, string tag) => new ItemInfo("part", null, "Addon", false, null, null,
+            modId: mod, tags: [tag]).WithMaterialFamily(null, tier: (true, 1), dependencyGroup: "family");
+        Assert.AreEqual("material:group:family", OutlinePage.Value(Make("SAMPLE", "chosen"), rule, profile));
+        Assert.AreEqual("other", OutlinePage.Value(Make("sample", "unmatched"), rule, profile));
+        Assert.AreEqual("other", OutlinePage.Value(Make("different", "chosen"), rule, profile));
+    }
+
+    [TestMethod]
+    public void SourceSpecificClassifierOverridesFallbackAndFallbackKeepsLongIdMatchesAdjacent()
+    {
+        var rule = SortRule.VisualSimilarity("""
+            function classifyItem(item, context) {
+                if (item.modId === 'special') return 'material';
+                return 'fallback';
+            }
+            function score(distance) { return 0; }
+            """);
+        var profile = new SortProfile([rule]);
+        ItemInfo Make(string id, string mod) => new ItemInfo(id, id, mod, false, null, null, modId: mod)
+            .WithMaterialFamily(null, tier: (true, 1), dependencyGroup: "shared");
+        var special = Make("special", "special");
+        var a = Make("a_unbroken_text", "normal");
+        var b = Make("z_unbroken_text", "normal");
+        var order = RuleSorter.Sort([b, Make("middle", "normal"), a, special], profile).ToList();
+        Assert.AreSame(special, order.First());
+        Assert.AreEqual("material:group:shared", OutlinePage.Value(special, rule, profile));
+        Assert.AreEqual("other", OutlinePage.Value(a, rule, profile));
+        Assert.AreEqual(1, Math.Abs(order.IndexOf(a) - order.IndexOf(b)));
     }
 }
