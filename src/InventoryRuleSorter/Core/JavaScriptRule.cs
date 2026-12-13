@@ -42,7 +42,8 @@ internal sealed class JavaScriptRule
         }
         catch (ScriptPreparationException ex) when (ex.InnerException is ParseErrorException parse)
         {
-            throw new ArgumentException($"JavaScript line {parse.LineNumber}, column {parse.Column + 1}: {parse.Description}", nameof(script), ex);
+            throw SortDiagnostic.Describe(new ArgumentException($"JavaScript line {parse.LineNumber}, column {parse.Column + 1}: {parse.Description}", nameof(script), ex),
+                "tag.syntaxAt", parse.LineNumber, parse.Column + 1);
         }
         catch (Exception ex) when (ex is JintException or ParseErrorException or InsufficientExecutionStackException)
         {
@@ -58,7 +59,8 @@ internal sealed class JavaScriptRule
                 throw Invalid(function, $"Declare one ordinary function {entryName}(item) or {entryName}(item, context).");
             entry = function;
         }
-        return new JavaScriptRule(prepared, entry ?? throw Invalid(prepared.Program, $"Missing top-level function {entryName}(item, context)."));
+        return new JavaScriptRule(prepared, entry ?? throw SortDiagnostic.Describe(
+            Invalid(prepared.Program, $"Missing top-level function {entryName}(item, context)."), "tag.missingFunction", entryName + "(item, context)"));
     }
 
     internal static Prepared<Script> Prepare(string script, string sourceName) =>
@@ -168,6 +170,7 @@ internal sealed class JavaScriptRule
         "group" => "custom:" + first.Trim(), "rule" => "rule:" + first.Trim(), _ => "rulegroup:" + first.Trim() + "/" + second!.Trim()
     };
 
-    private static ArgumentException Invalid(Node node, string message) =>
-        new($"JavaScript line {node.Location.Start.Line}, column {node.Location.Start.Column + 1}: {message}", "script");
+    private static ArgumentException Invalid(Node node, string message) => SortDiagnostic.Describe(
+        new ArgumentException($"JavaScript line {node.Location.Start.Line}, column {node.Location.Start.Column + 1}: {message}", "script"),
+        "tag.invalidAt", node.Location.Start.Line, node.Location.Start.Column + 1);
 }
