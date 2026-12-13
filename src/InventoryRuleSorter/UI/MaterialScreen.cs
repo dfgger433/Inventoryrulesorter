@@ -12,6 +12,7 @@ internal sealed class MaterialScreen
 {
     private static readonly Regex PackId = new(@"\A[a-z0-9][a-z0-9_-]{0,47}\z", RegexOptions.CultureInvariant);
     private static readonly Regex TexturePath = new(@"\Atextures/gui/(?:[a-z0-9_-]+/)*[a-z0-9_-]+\.png\z", RegexOptions.CultureInvariant);
+    internal const string DefaultId = "default";
     private readonly string assetNamespace;
     private readonly Pack baseline, active;
     internal bool Dark => active.Dark;
@@ -22,21 +23,68 @@ internal sealed class MaterialScreen
     internal static MaterialScreen Container(string root, string id, Action<string>? warn) =>
         new(root, id, "inventorycontainersorter", "screens/containers/container.json", warn);
 
+    internal sealed class Style(string id, string english, string chinese)
+    {
+        internal string Id { get; } = id;
+        internal string Name(bool zh) => zh ? chinese : english;
+    }
+
+    internal static List<Style> Discover(string root, Action<string>? warn)
+    {
+        var styles = new List<Style> { new(DefaultId, DefaultId, DefaultId) };
+        try
+        {
+            if (!Directory.Exists(root)) return styles;
+            var folders = Directory.GetDirectories(root);
+            Array.Sort(folders, StringComparer.Ordinal);
+            foreach (string folder in folders)
+            {
+                string id = Path.GetFileName(folder);
+                if (!PackId.IsMatch(id)) continue;
+                try
+                {
+                    var name = ReadManifest(folder)["name"]!;
+                    string english = Label(name is JObject ? name["en_us"] : name) ?? id;
+                    string chinese = Label(name is JObject ? name["zh_cn"] : name) ?? english;
+                    var style = new Style(id, english, chinese);
+                    if (id == DefaultId) styles[0] = style;
+                    else styles.Add(style);
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+                {
+                    warn?.Invoke($"Skipping UI style '{id}': {error.Message}");
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            warn?.Invoke($"Could not list UI styles: {error.Message}");
+        }
+        return styles;
+
+        static string? Label(JToken? token) => token?.Type == JTokenType.String && token.ToString().Trim() is { Length: > 0 } value ? value : null;
+    }
+
+    private static JObject ReadManifest(string directory)
+    {
+        var manifest = JObject.Parse(File.ReadAllText(Path.Combine(directory, "pack.json")));
+        if (manifest["name"]?.Type is not (JTokenType.String or JTokenType.Object))
+            throw new InvalidDataException("pack.json must contain a name.");
+        return manifest;
+    }
+
     private MaterialScreen(string root, string id, string assetNamespace, string screenPath, Action<string>? warn)
     {
         this.assetNamespace = assetNamespace;
-        baseline = ReadPack("default") ?? new Pack(false, Path.Combine(root, "default", "assets", assetNamespace), new JObject());
-        active = id == "default" || !PackId.IsMatch(id ?? string.Empty) ? baseline : ReadPack(id!) ?? baseline;
+        baseline = ReadPack(DefaultId) ?? new Pack(false, Path.Combine(root, DefaultId, "assets", assetNamespace), new JObject());
+        active = id == DefaultId || !PackId.IsMatch(id ?? string.Empty) ? baseline : ReadPack(id!) ?? baseline;
 
         Pack? ReadPack(string packId)
         {
             string directory = Path.Combine(root, packId);
             try
             {
-                var manifest = JObject.Parse(File.ReadAllText(Path.Combine(directory, "pack.json")));
-                JToken? name = manifest["name"];
-                if (name?.Type != JTokenType.String && name?.Type != JTokenType.Object)
-                    throw new InvalidDataException("pack.json must contain a name.");
+                var manifest = ReadManifest(directory);
                 string assets = Path.Combine(directory, "assets", assetNamespace);
                 string path = Path.Combine(assets, screenPath);
                 var images = File.Exists(path) ? JObject.Parse(File.ReadAllText(path))["images"] as JObject : null;
@@ -54,11 +102,12 @@ internal sealed class MaterialScreen
     internal IEnumerable<Image> Sources(string key)
     {
         var defaults = baseline.Images[key] as JObject;
-        if (Resolve(active, active.Images[key] as JObject ?? defaults) is { } selected) yield return selected;
+        var own = active.Images[key] as JObject;
+        if (Resolve(active, own ?? defaults, inherited: own == null) is { } selected) yield return selected;
         if (active != baseline && Resolve(baseline, defaults) is { } fallback) yield return fallback;
     }
 
-    private Image? Resolve(Pack pack, JObject? definition)
+    private Image? Resolve(Pack pack, JObject? definition, bool inherited = false)
     {
         if (definition?["texture"] is not JValue source || source.Type != JTokenType.String ||
             source.Value is not string texture || !texture.StartsWith(assetNamespace + ":", StringComparison.Ordinal) ||
@@ -70,7 +119,9 @@ internal sealed class MaterialScreen
         if (definition.TryGetValue("border", out JToken? value) && !TryInt(value, out border)) return null;
         if (x < 0 || y < 0 || w <= 0 || h <= 0 || border < 0 || (long)border * 2 >= Math.Min(w, h)) return null;
         bool dark = definition["dark"]?.Type == JTokenType.Boolean ? (bool)definition["dark"]! : pack.Dark;
-        return new Image(Path.Combine(pack.Assets, path), x, y, w, h, border, dark);
+        // Older PNG-only overrides contain full-color icons rather than tintable white masks.
+        bool mask = !inherited && definition["mask"]?.Type == JTokenType.Boolean && (bool)definition["mask"]!;
+        return new Image(Path.Combine(pack.Assets, path), x, y, w, h, border, dark, mask);
     }
 
     private static bool TryInt(JToken token, out int value)
@@ -86,7 +137,7 @@ internal sealed class MaterialScreen
         internal JObject Images { get; } = images;
     }
 
-    internal sealed class Image(string path, int x, int y, int width, int height, int border, bool dark)
+    internal sealed class Image(string path, int x, int y, int width, int height, int border, bool dark, bool mask)
     {
         internal string Path { get; } = path;
         internal int X { get; } = x;
@@ -95,6 +146,7 @@ internal sealed class MaterialScreen
         internal int Height { get; } = height;
         internal int Border { get; } = border;
         internal bool Dark { get; } = dark;
+        internal bool Mask { get; } = mask;
         internal bool Fits(int width, int height) => X <= width - Width && Y <= height - Height;
     }
 }

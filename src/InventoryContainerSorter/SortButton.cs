@@ -1,13 +1,11 @@
-using System;
-using System.IO;
 using InventoryRuleSorter;
 using UnityEngine;
 
 namespace InventoryContainerSorter;
 
-internal sealed class SortButton(string pluginDirectory, string packId, Action<string> warn) : IDisposable
+internal sealed class SortButton
 {
-    private Texture2D? icon;
+    private readonly Vector3[] corners = new Vector3[4];
     private GUIStyle? hintStyle;
     private Rect bounds;
     private Container? measured, pressed;
@@ -28,29 +26,16 @@ internal sealed class SortButton(string pluginDirectory, string packId, Action<s
 
     internal bool Draw(PlayerCamera camera, KeyCode key)
     {
-        var text = camera.containerText;
-        if (!text.canvas) return false;
-        var canvas = text.canvas.rootCanvas;
-        var view = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null :
-            canvas.worldCamera ? canvas.worldCamera : Camera.main;
-        var rect = text.rectTransform;
-        // Anchor to rendered glyphs rather than the often much wider text field.
-        var glyphs = text.textBounds;
-        if (glyphs.size.x <= 0) return false;
-        var top = RectTransformUtility.WorldToScreenPoint(view, rect.TransformPoint(glyphs.max));
-        var bottom = RectTransformUtility.WorldToScreenPoint(view, rect.TransformPoint(glyphs.min));
-        float height = top.y - bottom.y;
-        if (height < 5f) return false;
-        float side = Mathf.Round(Mathf.Clamp(height * 1.65f, 22, 48));
-        float left = Mathf.Round(top.x + side * 0.2f);
-        if (left + side > Screen.width || left < 0) return false;
-        bounds = new Rect(left, Mathf.Round(Screen.height - (top.y + bottom.y + side) / 2), side, side);
-        measured = camera.currentContainer;
-        frame = Time.frameCount;
-        icon ??= LoadIcon();
-        bool clicked = GUI.Button(bounds, GUIContent.none);
-        float pad = Mathf.Round(side / 9);
-        GUI.DrawTexture(new Rect(bounds.x + pad, bounds.y + pad, side - 2 * pad, side - 2 * pad), icon);
+        if (SorterPlugin.Theme is not { } theme) return false;
+        if (measured != camera.currentContainer || frame != Time.frameCount)
+        {
+            if (measured != camera.currentContainer) Hide();
+            bounds = Measure(camera);
+            measured = camera.currentContainer;
+            frame = Time.frameCount;
+        }
+        if (bounds.width <= 0) { Hide(); return false; }
+        bool clicked = theme.SortButton(bounds, camera.currentContainer.transform.childCount > 1);
         if (Event.current.type == EventType.Repaint && bounds.Contains(Event.current.mousePosition))
         {
             hintStyle ??= new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter };
@@ -62,23 +47,52 @@ internal sealed class SortButton(string pluginDirectory, string packId, Action<s
         return clicked;
     }
 
-    private Texture2D LoadIcon()
+    internal void Hide()
     {
-        var screen = MaterialScreen.Container(Path.Combine(pluginDirectory, "resourcepacks"), packId, warn);
-        var icon = EditorTheme.LoadIcon(screen, warn);
-        if (icon != null) return icon;
-
-        using var stream = typeof(SortButton).Assembly.GetManifestResourceStream("InventoryContainerSorter.Sort.png");
-        using var bytes = new MemoryStream();
-        stream!.CopyTo(bytes);
-        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
-        texture.LoadImage(bytes.ToArray(), true);
-        return texture;
+        if (frame >= 0) SorterPlugin.Theme?.CancelPress();
+        measured = pressed = null;
+        bounds = default;
+        frame = -2;
     }
 
-    public void Dispose()
+    private Rect Measure(PlayerCamera camera)
     {
-        if (icon) UnityEngine.Object.Destroy(icon);
-        icon = null;
+        var text = camera.containerText;
+        if (!text.canvas) return default;
+        var canvas = text.canvas.rootCanvas;
+        var view = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null :
+            canvas.worldCamera ? canvas.worldCamera : Camera.main;
+        var header = ScreenRect(text.rectTransform);
+        var panel = header;
+        Include(camera.containerMenu.transform);
+        if (camera.containerFill) Include(camera.containerFill.rectTransform);
+        if (camera.containerIcon) Include(camera.containerIcon.rectTransform);
+        if (camera.contPopulate) Include(camera.contPopulate.transform);
+        foreach (var obj in camera.containerUnloadButtons)
+            if (obj && obj.activeInHierarchy) Include(obj.transform);
+        return SortButtonLayout.FindSlot(panel, header.center.y, header.height, Screen.width, Screen.height);
+
+        void Include(Transform transform)
+        {
+            if (transform is not RectTransform rect) return;
+            var part = ScreenRect(rect);
+            // A stretched canvas root isn't the visible container bar.
+            if (part.width >= Screen.width * .95f && part.height >= Screen.height * .95f) return;
+            panel = SortButtonLayout.Include(panel, part);
+        }
+
+        Rect ScreenRect(RectTransform rect)
+        {
+            rect.GetWorldCorners(corners);
+            var min = RectTransformUtility.WorldToScreenPoint(view, corners[0]);
+            var max = min;
+            for (int i = 1; i < corners.Length; i++)
+            {
+                var point = RectTransformUtility.WorldToScreenPoint(view, corners[i]);
+                min = Vector2.Min(min, point);
+                max = Vector2.Max(max, point);
+            }
+            return Rect.MinMaxRect(min.x, Screen.height - max.y, max.x, Screen.height - min.y);
+        }
     }
 }

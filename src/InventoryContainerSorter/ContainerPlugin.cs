@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.CompilerServices;
 using BepInEx;
 using HarmonyLib;
@@ -12,8 +11,8 @@ using UnityEngine.UI;
 
 namespace InventoryContainerSorter;
 
-[BepInPlugin(Guid, "Inventory Container Sorter", "0.12.1")]
-[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.12.1")]
+[BepInPlugin(Guid, "Inventory Container Sorter", "0.13.0")]
+[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.13.0")]
 internal sealed class ContainerPlugin : BaseUnityPlugin
 {
     private const string Guid = "casualtiesunknown.inventorycontainersorter";
@@ -21,12 +20,11 @@ internal sealed class ContainerPlugin : BaseUnityPlugin
     private static ContainerPlugin? active;
     private Harmony? harmony;
     private ContainerOptions options = null!;
-    private SortButton button = null!;
+    private readonly SortButton button = new();
 
     private void Awake()
     {
         options = new ContainerOptions(Config);
-        button = new SortButton(Path.GetDirectoryName(Info.Location)!, SorterPlugin.TexturePack, message => Logger.LogWarning(message));
         harmony = new Harmony(Guid);
         harmony.Patch(AccessTools.Method(typeof(PlayerCamera), nameof(PlayerCamera.RepopulateContainer)),
             postfix: new HarmonyMethod(typeof(ContainerPlugin), nameof(ArrangeButtons))
@@ -54,7 +52,6 @@ internal sealed class ContainerPlugin : BaseUnityPlugin
     private void OnDestroy()
     {
         harmony?.UnpatchSelf();
-        button?.Dispose();
     }
 
     private static bool Visible(GameObject obj) => obj && obj.activeInHierarchy;
@@ -85,7 +82,8 @@ internal sealed class ContainerPlugin : BaseUnityPlugin
     private void OnGUI()
     {
         var camera = PlayerCamera.main;
-        if (CanSort(camera) && button.Draw(camera, options.Key.Value)) Sort(camera);
+        if (!CanSort(camera)) button.Hide();
+        else if (button.Draw(camera, options.Key.Value)) Sort(camera);
     }
 
     private void Sort(PlayerCamera camera)

@@ -4,7 +4,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.12.1</Version>
+    <Version>0.13.0</Version>
     <GameRoot Condition="'$(GameRoot)' == ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '..', '..', '..', '..'))</GameRoot>
     <ManagedDir>$(GameRoot)/CasualtiesUnknown_Data/Managed</ManagedDir>
   </PropertyGroup>
@@ -12,7 +12,6 @@
     <ProjectReference Include="../InventoryRuleSorter/InventoryRuleSorter.csproj" />
     <Reference Include="$(GameRoot)/BepInEx/core/BepInEx.dll;$(GameRoot)/BepInEx/core/0Harmony.dll" Private="false" />
     <Reference Include="$(ManagedDir)/Assembly-CSharp.dll;$(ManagedDir)/UnityEngine.dll;$(ManagedDir)/UnityEngine.CoreModule.dll;$(ManagedDir)/UnityEngine.IMGUIModule.dll;$(ManagedDir)/UnityEngine.ImageConversionModule.dll;$(ManagedDir)/UnityEngine.InputLegacyModule.dll;$(ManagedDir)/UnityEngine.TextRenderingModule.dll;$(ManagedDir)/UnityEngine.UIModule.dll;$(ManagedDir)/UnityEngine.UI.dll;$(ManagedDir)/Unity.TextMeshPro.dll" Private="false" />
-    <EmbeddedResource Include="../../resourcepacks/default/assets/inventorycontainersorter/textures/gui/container/upgrade_sorting.png" LogicalName="InventoryContainerSorter.Sort.png" />
     <Content Include="Modernity-GTNH.txt" Link="licenses/Modernity-GTNH-Sorting.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

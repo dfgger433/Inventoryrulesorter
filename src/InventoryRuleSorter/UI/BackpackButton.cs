@@ -27,6 +27,7 @@ internal sealed class BackpackButton
     private int _measuredFrame = -1;
     private PlayerCamera? _pressCamera;
     private Rect _button;
+    private bool _visible;
 
     internal BackpackButton(EditorTheme theme, Action openEditor
 #if INCLUDE_SORT_PREVIEW
@@ -67,7 +68,8 @@ internal sealed class BackpackButton
     internal void OnGUI()
     {
         var camera = PlayerCamera.main;
-        if (!IsBackpackOpen(camera) || camera.dragItem || !TryPosition(camera, out var button)) return;
+        if (!IsBackpackOpen(camera) || camera.dragItem || !TryPosition(camera, out var button)) { Hide(); return; }
+        _visible = true;
         var input = Event.current;
         bool hovered = button.Contains(input.mousePosition);
 #if INCLUDE_SORT_PREVIEW
@@ -75,6 +77,7 @@ internal sealed class BackpackButton
 #endif
         if (_theme.SettingsButton(button))
         {
+            _visible = false;
 #if INCLUDE_SORT_PREVIEW
             if (previewRequested) _openPreview();
             else
@@ -82,6 +85,14 @@ internal sealed class BackpackButton
                 _openEditor();
         }
         if (hovered && input.type == EventType.Repaint) DrawHint(button);
+    }
+
+    internal void Hide()
+    {
+        if (_visible) _theme.CancelPress();
+        _visible = false;
+        _pressCamera = null;
+        _measuredFrame = -1;
     }
 
     private void DrawHint(Rect button)
