@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Linq;
 using InventoryContainerSorter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using UnityEngine;
@@ -24,23 +26,78 @@ public sealed class ButtonVisualTests
         Assert.AreEqual("primary", ButtonVisual.Frame(ButtonPhase.Normal, false, true));
     }
 
-    /// <summary>Text and icons share the same face center, including fractional positions.</summary>
+    /// <summary>Text, arrows and icons center on the face, not the shadow or original hit area.</summary>
     [TestMethod]
-    public void FaceMovesInsideTheHitAreaAndCarriesItsIcon()
+    public void ContentTracksVisibleFaceWithoutMovingHitArea()
     {
-        var hit = new Rect(15.5f, 20, 43, 31);
-        foreach (var phase in Enum.GetValues<ButtonPhase>())
+        var hit = new Rect(15.5f, 20, 173, 31);
+        foreach (var (phase, shift, shadow) in new[]
         {
-            var face = ButtonVisual.Face(hit, phase);
+            (ButtonPhase.Normal, 0, 2), (ButtonPhase.Hover, 1, 1),
+            (ButtonPhase.Pressed, 2, 1), (ButtonPhase.Disabled, 0, 1)
+        })
+        {
+            var artwork = ButtonVisual.Artwork(hit, phase);
+            var key = ButtonVisual.Frame(phase, false, false);
+            int rows = ButtonVisual.ShadowRows(key, 200, phase == ButtonPhase.Pressed ? 18 : 20, 2);
+            var face = ButtonVisual.Face(artwork, (int)artwork.height, rows);
             var icon = ButtonVisual.Fit(face, 12, 7, .66f);
+            var (caption, arrow) = ButtonVisual.DropDown(face);
+            Assert.AreEqual(hit.yMin + shift, artwork.yMin);
+            Assert.AreEqual(hit.yMax, artwork.yMax);
+            Assert.AreEqual(hit.center.y + (shift - shadow) / 2f, face.center.y, .001f);
             Assert.AreEqual(face.center.x, icon.center.x, .001f);
             Assert.AreEqual(face.center.y, icon.center.y, .001f);
             Assert.AreEqual(12f / 7, icon.width / icon.height, .001f);
-            Assert.AreEqual(hit.yMax, face.yMax);
+            Assert.AreEqual(face.center.x, caption.center.x, .001f);
+            Assert.AreEqual(face.center.y, caption.center.y, .001f);
+            Assert.AreEqual(face.center.y, arrow.center.y, .001f);
+            Assert.IsTrue(arrow.xMin >= caption.xMax && arrow.xMax <= face.xMax);
             Assert.IsTrue(hit.yMin <= face.yMin && face.Contains(icon.min) && face.Contains(icon.max));
         }
-        float hover = ButtonVisual.Face(hit, ButtonPhase.Hover).center.y;
-        Assert.IsTrue(hit.center.y < hover && hover < ButtonVisual.Face(hit, ButtonPhase.Pressed).center.y);
+    }
+
+    /// <summary>Both themes share the original widget rows, with an independent 18px pressed frame.</summary>
+    [TestMethod]
+    public void BundledButtonCropsMatchBevelAndShadowRows()
+    {
+        foreach (var pack in new[] { "default", "modernity_dark" })
+        {
+            var editor = MaterialScreen.Editor(Path.Combine(AppContext.BaseDirectory, "resourcepacks"), pack, null);
+            foreach (var (key, row) in new[] { ("button", 0), ("buttonHover", 20), ("buttonPressed", 42),
+                ("buttonDisabled", 60), ("selected", 20), ("primary", 20) })
+            {
+                var image = editor.Sources(key).First();
+                Assert.AreEqual((176, row, 200, row == 42 ? 18 : 20), (image.X, image.Y, image.Width, image.Height));
+                Assert.AreEqual(row == 0 ? 2 : 1, ButtonVisual.ShadowRows(key, image.Width, image.Height, image.Border));
+                Assert.AreEqual(row == 60 || (row == 0 && pack == "modernity_dark"), image.Dark);
+            }
+        }
+        Assert.AreEqual(0, ButtonVisual.ShadowRows("button", 200, 20, 4));
+        Assert.AreEqual(0, ButtonVisual.ShadowRows("button", 48, 18, 2));
+    }
+
+    /// <summary>Preserve the 2/2/2/4 outer bands and snap mirrored columns independently at 150%.</summary>
+    [TestMethod]
+    public void DevicePixelCutsKeepSidesMirroredAndShadowOutOfCenter()
+    {
+        var cuts = new (int Source, int Pixel)[8];
+        int count = ButtonVisual.SliceAxis(cuts, 200, 61, 1.5f, 2, 2, true);
+        CollectionAssert.AreEqual(new[] { (0, 0), (1, 2), (2, 3), (198, 58), (199, 59), (200, 61) }, cuts[..count]);
+        count = ButtonVisual.SliceAxis(cuts, 20, 45, 1.5f, 2, 4, true);
+        CollectionAssert.AreEqual(new[] { (0, 0), (1, 2), (2, 3), (16, 39), (17, 40), (18, 42), (19, 43), (20, 45) }, cuts[..count]);
+        var artwork = new Rect(0, 0, 60, 30);
+        Assert.AreEqual(14f, ButtonVisual.Face(artwork, 45, 2).center.y, .001f);
+        Assert.AreEqual(15f - 1f / 3, ButtonVisual.Face(artwork, 45, 1).center.y, .001f);
+        foreach (int extent in Enumerable.Range(1, 30))
+        foreach (float scale in new[] { .65f, 1f, 1.25f, 1.5f, 2.75f })
+        {
+            count = ButtonVisual.SliceAxis(cuts, 18, extent, scale, 2, 4, true);
+            Assert.AreEqual((0, 0), cuts[0]);
+            Assert.AreEqual((18, extent), cuts[count - 1]);
+            for (int i = 1; i < count; i++)
+                Assert.IsTrue(cuts[i].Source > cuts[i - 1].Source && cuts[i].Pixel >= cuts[i - 1].Pixel);
+        }
     }
 
     /// <summary>Both end caps fit and remain nonempty for small, fractionally scaled surfaces.</summary>
