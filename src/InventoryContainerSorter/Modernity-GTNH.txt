@@ -1,0 +1,5 @@
+Container sorting button: upgrade_sorting.png, unmodified.
+Source: Modernity-GTNH (ModernityGTNH and contributors), Storage Drawers textures
+https://github.com/ModernityGTNH/Modernity-GTNH/blob/584fff9888e014ef470d94f019f20a8d0f63be53/assets/storagedrawers/textures/items/upgrade_sorting.png
+SHA-256: 3bc48a9bddceb72ce6db4c4c755f1089f980f8831e3aa9d31f42c5ba0f42d245
+Texture license information: https://github.com/ModernityGTNH/Modernity-GTNH/blob/584fff9888e014ef470d94f019f20a8d0f63be53/LICENSE.md
