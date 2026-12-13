@@ -1,6 +1,6 @@
 {
   "order": 0,
-  "name": "来源模组",
+  "name": "rule.name.ModName",
   "kind": "ModName",
   "descending": false
 }
