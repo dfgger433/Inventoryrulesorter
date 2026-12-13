@@ -1,9 +1,19 @@
 Inventory Rule Sorter GUI textures
 
-The panel bevel and slot are adapted from the Applied Energistics 2 GUI
-texture in the local Modernity-GTNH-Dark-UI distribution.
-Source: https://github.com/ModernityGTNH/Modernity-GTNH-Dark-UI
-Original: assets/appliedenergistics2/textures/guis/terminal.png
+Settings gear: Modernity-GTNH contributors, Forestry gearTin.png
+https://github.com/ModernityGTNH/Modernity-GTNH/blob/584fff9888e014ef470d94f019f20a8d0f63be53/assets/forestry/textures/items/gearTin.png
+The transparent one-pixel margin was trimmed. See the source pack LICENSE.md
+and DETAILED_LIST_OF_TEXTURES_LICENSING.md for per-texture terms.
+
+Modernity-GTNH-Dark-UI: https://github.com/ModernityGTNH/Modernity-GTNH-Dark-UI
+The panel, buttons and inputs use the dark recipebg.png, widgets.png and
+text_field.png via the local Not Enough Items dark_recipe_background.png,
+dark_button_backgrounds.png and search_and_tooltip.png sheets. Cropped the
+visible frame and widget rows; adapted bevels for pressed, selected and primary
+faces. The header reuses the input frame. The well retains the dark AE2
+terminal.png slot. Switches are from the local Not Enough Items dark adaptation
+of AE2 checkbox.png (dark_toggle_and_radio.png), not an upstream switch sheet.
+https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/f0ee8bf4bf35431b9f43788401aa609ca2adbcef/src/main/resources/assets/ae2/textures/guis
 
 Credit: Modernity-GTNH-Dark-UI contributors and Applied Energistics 2.
 Copyright (c) 2020 Ridanisaurus Rid and (c) 2013-2020 AlgorithmX2 et al.
@@ -11,7 +21,5 @@ License: Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported
 https://creativecommons.org/licenses/by-nc-sa/3.0/
 https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode
 
-The slot was cropped. The panel uses source bevel colors in a new nine-slice
-frame. The header, button states, and rule icon were drawn for this editor
-and assembled in the same atlas. The atlas is distributed under CC BY-NC-SA
-3.0. This notice covers the artwork in this pack.
+These cropped frames are repacked into controls.png for non-commercial use.
+Retain the applicable source credits and share-alike terms for the artwork.

@@ -12,6 +12,7 @@ internal sealed class BackpackButton
 {
     internal const string NeiGuid = "casualtiesunknown.notenoughitems";
 
+    private readonly EditorTheme _theme;
     private readonly Action _openEditor;
 #if INCLUDE_SORT_PREVIEW
     private readonly Action _openPreview;
@@ -21,19 +22,19 @@ internal sealed class BackpackButton
     private readonly List<InvButton> _inventorySlots = new List<InvButton>();
     private readonly List<Rect> _occupied = new List<Rect>();
     private readonly NeiFootprint _nei = new NeiFootprint();
-    private readonly GUIContent _label = new GUIContent("Sort");
-    private GUIStyle? _style, _hintStyle;
+    private GUIStyle? _hintStyle;
     private PlayerCamera? _measuredCamera;
     private int _measuredFrame = -1;
     private PlayerCamera? _pressCamera;
     private Rect _button;
 
-    internal BackpackButton(Action openEditor
+    internal BackpackButton(EditorTheme theme, Action openEditor
 #if INCLUDE_SORT_PREVIEW
         , Action openPreview
 #endif
     )
     {
+        _theme = theme ?? throw new ArgumentNullException(nameof(theme));
         _openEditor = openEditor ?? throw new ArgumentNullException(nameof(openEditor));
 #if INCLUDE_SORT_PREVIEW
         _openPreview = openPreview ?? throw new ArgumentNullException(nameof(openPreview));
@@ -72,9 +73,7 @@ internal sealed class BackpackButton
 #if INCLUDE_SORT_PREVIEW
         bool previewRequested = input.shift;
 #endif
-        _style ??= new GUIStyle(GUI.skin.button) { padding = new RectOffset(2, 2, 0, 0) };
-        _style.fontSize = Mathf.Max(8, Mathf.RoundToInt(button.height * .48f));
-        if (GUI.Button(button, _label, _style))
+        if (_theme.SettingsButton(button))
         {
 #if INCLUDE_SORT_PREVIEW
             if (previewRequested) _openPreview();

@@ -1,9 +1,23 @@
 Inventory Rule Sorter GUI textures
 
-The panel bevel and slot are adapted from the Applied Energistics 2 GUI
-texture in the local Modernity-GTNH-UI distribution.
-Source: https://github.com/ModernityGTNH/Modernity-GTNH-UI
-Original: assets/appliedenergistics2/textures/guis/terminal.png
+Settings gear: Modernity-GTNH contributors, GregTech METALLIC gearGt.png
+https://github.com/ModernityGTNH/Modernity-GTNH/blob/584fff9888e014ef470d94f019f20a8d0f63be53/assets/gregtech/textures/items/materialicons/METALLIC/gearGt.png
+The transparent one-pixel margin was trimmed. See the source pack LICENSE.md
+and DETAILED_LIST_OF_TEXTURES_LICENSING.md for per-texture terms.
+
+Panel and buttons: Modernity-GTNH-UI contributors, assets/nei/textures/gui/recipebg.png
+and assets/minecraft/textures/gui/widgets.png, via the local Not Enough Items
+recipe_background.png and button_backgrounds.png sheets. Cropped the visible
+frame and widget rows; adapted bevels for pressed, selected and primary faces.
+https://github.com/ModernityGTNH/Modernity-GTNH-UI/tree/10b9e676c2cb45ac5cee2c1df3285bf085ad53f6
+The UI license text specifies CC BY-NC-SA 4.0 (README badge links to 3.0).
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+The well retains the Modernity-GTNH-UI AE2 terminal.png slot. The switch and
+input frames use Applied Energistics 2 checkbox.png and text_field.png via
+the local Not Enough Items toggle_and_radio.png and search_and_tooltip.png.
+The header reuses the input frame. The focus rim uses the widget blue.
+https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/f0ee8bf4bf35431b9f43788401aa609ca2adbcef/src/main/resources/assets/ae2/textures/guis
 
 Credit: Modernity-GTNH-UI contributors and Applied Energistics 2.
 Copyright (c) 2020 Ridanisaurus Rid and (c) 2013-2020 AlgorithmX2 et al.
@@ -11,7 +25,5 @@ License: Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported
 https://creativecommons.org/licenses/by-nc-sa/3.0/
 https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode
 
-The slot was cropped. The panel uses source bevel colors in a new nine-slice
-frame. The header, button states, and rule icon were drawn for this editor
-and assembled in the same atlas. The atlas is distributed under CC BY-NC-SA
-3.0. This notice covers the artwork in this pack.
+These cropped frames are repacked into controls.png for non-commercial use.
+Retain the applicable source credits and share-alike terms for the artwork.

@@ -16,7 +16,11 @@ internal sealed class EditorTheme : IDisposable
     private const string ScreenPath = "screens/editors/rule_editor.json";
     private static readonly Regex PackId = new Regex(@"\A[a-z0-9][a-z0-9_-]{0,47}\z", RegexOptions.CultureInvariant);
     private static readonly Regex TexturePath = new Regex(@"\Ainventoryrulesorter:textures/gui/(?:[a-z0-9_-]+/)*[a-z0-9_-]+\.png\z", RegexOptions.CultureInvariant);
-    private static readonly string[] Keys = { "panel", "header", "well", "button", "buttonHover", "buttonPressed", "buttonDisabled", "selected", "primary", "sortIcon" };
+    private static readonly string[] Keys =
+    {
+        "panel", "header", "well", "button", "buttonHover", "buttonPressed", "buttonDisabled", "selected", "primary", "sortIcon",
+        "toggleOff", "toggleOffHover", "toggleOn", "toggleOnHover", "input", "inputFocused"
+    };
     private readonly string root;
     private readonly Action<string>? warn;
     private readonly Dictionary<string, Slice> images = new Dictionary<string, Slice>(StringComparer.Ordinal);
@@ -96,12 +100,43 @@ internal sealed class EditorTheme : IDisposable
         Hint = Label(font, 13, FontStyle.Normal, Secondary(wellDark), true);
         FooterHint = Label(font, 13, FontStyle.Normal, Secondary(IsDarkSurface("panel")), true);
         Error = Label(font, 13, FontStyle.Bold, IsDarkSurface("panel") ? new Color32(255, 203, 203, 255) : new Color32(110, 20, 35, 255), true);
-        TextField = new GUIStyle(GUI.skin.textField) { font = font, fontSize = 14, richText = false };
-        TextArea = new GUIStyle(GUI.skin.textArea) { font = font, fontSize = 14, wordWrap = true, richText = false };
+        TextField = InputStyle(font, multiline: false);
+        TextArea = InputStyle(font, multiline: true);
         button = Button(font, "button", "buttonHover", "buttonPressed");
         selectedButton = Button(font, "selected", "selected", "buttonPressed");
         primaryButton = Button(font, "primary", "primary", "buttonPressed");
         disabledButton = Button(font, "buttonDisabled", "buttonDisabled", "buttonDisabled", muted: true);
+    }
+
+    internal bool SettingsButton(Rect rect)
+    {
+        if (!initialized) InitializeStyles(false);
+        if (!images.TryGetValue("sortIcon", out Slice? icon)) return GUI.Button(rect, "Sort", button);
+
+        bool clicked = GUI.Button(rect, GUIContent.none, button);
+        if (Event.current.type == EventType.Repaint)
+        {
+            float size = Mathf.Round(Mathf.Min(rect.width, rect.height) * .78f);
+            var target = new Rect(Mathf.Round(rect.center.x - size / 2), Mathf.Round(rect.center.y - size / 2), size, size);
+            GUI.DrawTexture(target, icon.Texture, ScaleMode.ScaleToFit);
+        }
+        return clicked;
+    }
+
+    internal bool Toggle(Rect rect, bool on, string label)
+    {
+        bool hover = rect.Contains(Event.current.mousePosition);
+        string key = on ? (hover ? "toggleOnHover" : "toggleOn") : (hover ? "toggleOffHover" : "toggleOff");
+        if (!images.TryGetValue(key, out Slice? image)) return Click(rect, label, selected: on);
+
+        bool clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        if (Event.current.type == EventType.Repaint)
+        {
+            float x = rect.center.x - 52;
+            GUI.DrawTexture(new Rect(x, rect.center.y - 12, 44, 24), image.Texture, ScaleMode.ScaleToFit);
+            GUI.Label(new Rect(x + 54, rect.y, 80, rect.height), label, Body);
+        }
+        return clicked;
     }
 
     internal bool Click(Rect rect, string text, bool selected = false, bool primary = false, bool enabled = true, string? tooltip = null)
@@ -186,6 +221,26 @@ internal sealed class EditorTheme : IDisposable
         return style;
     }
 
+    private GUIStyle InputStyle(Font font, bool multiline)
+    {
+        var style = new GUIStyle(multiline ? GUI.skin.textArea : GUI.skin.textField)
+        {
+            font = font, fontSize = 14, wordWrap = multiline, richText = false
+        };
+        if (!images.TryGetValue("input", out Slice? basis)) return style;
+
+        int edge = basis.Border;
+        style.border = new RectOffset(edge, edge, edge, edge);
+        style.padding = new RectOffset(6, 6, 4, 3);
+        style.alignment = multiline ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft;
+        string focused = images.ContainsKey("inputFocused") ? "inputFocused" : "input";
+        SetState(style.normal, "input", false);
+        SetState(style.hover, "input", false);
+        SetState(style.active, focused, false);
+        SetState(style.focused, focused, false);
+        return style;
+    }
+
     private GUIStyle Button(Font font, string normal, string hover, string active, bool muted = false)
     {
         var style = new GUIStyle(GUI.skin.button)
@@ -252,7 +307,9 @@ internal sealed class EditorTheme : IDisposable
         Texture2D target = MakeTexture(w, h);
         target.SetPixels(sourceTexture.GetPixels(x, sourceTexture.height - y - h, w, h));
         target.Apply(false, true);
-        return new Slice(target, border, pack.Dark);
+        // The blue highlight is a light surface even in Modernity Dark.
+        bool dark = definition["dark"]?.Type == JTokenType.Boolean ? (bool)definition["dark"]! : pack.Dark;
+        return new Slice(target, border, dark);
     }
 
     private static bool TryInt(JToken token, out int value)
