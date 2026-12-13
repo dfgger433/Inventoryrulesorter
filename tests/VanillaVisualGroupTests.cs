@@ -74,6 +74,33 @@ public class VanillaVisualGroupTests
     }
 
     [TestMethod]
+    public void VanillaCerealBowlStaysWithGrainsDespiteLiquidCapacity()
+    {
+        var rule = Visual;
+        var profile = new SortProfile([rule]);
+        var liquid = new SortRule(RuleKind.LiquidContainerGroup);
+        ItemInfo Make(string id, bool vanilla = true) => new(id, null, null, vanilla, "custom", null);
+        var bowl = Make("bowlofcereal").WithContainerInfo(false, null, true, 500);
+        var live = bowl.WithRuntimeState(liquidCapacity: 500, liquidContents: [new("milk", 250)]);
+        var catalog = Make("BowlOfCereal").WithRuntimeState(liquidCapacity: 500);
+        var cereal = new ItemInfo("cereal", null, null, true, "food", null);
+        var canteen = Make("canteen").WithContainerInfo(false, null, true, 500);
+        var addon = Make("bowlofcereal", vanilla: false).WithRuntimeState(liquidCapacity: 500);
+
+        Assert.AreEqual("vanilla:05:grains", OutlinePage.Value(cereal, rule, profile));
+        foreach (var item in new[] { bowl, live, catalog })
+        {
+            Assert.AreEqual("vanilla:05:grains", OutlinePage.Value(item, rule, profile));
+            Assert.AreEqual("other", OutlinePage.Value(item, liquid, profile));
+            Assert.AreEqual(500d, item.LiquidCapacity);
+        }
+        Assert.AreEqual(250d, live.LiquidContents["milk"]);
+        Assert.AreEqual("liquid-container", OutlinePage.Value(canteen, rule, profile));
+        Assert.AreEqual("liquid-container", OutlinePage.Value(addon, rule, profile));
+        CollectionAssert.AreEqual(new[] { canteen, live }, RuleSorter.Sort([live, canteen], new SortProfile([liquid])).ToArray());
+    }
+
+    [TestMethod]
     [DataRow("sleepingpills", "drug", "vanilla:20:medication")]
     [DataRow("morphine", "drug", "vanilla:19:injectors")]
     [DataRow("paincream", "medical", "vanilla:14:wound-care")]

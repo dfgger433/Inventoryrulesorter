@@ -5,6 +5,7 @@ namespace InventoryRuleSorter;
 /// <summary>Purpose groups for vanilla items outside the equipment, tool and recipe families.</summary>
 internal static class VanillaVisualGroups
 {
+    private const string Grains = "vanilla:05:grains";
     private const string Emergency = "vanilla:18:emergency";
     internal const string Injectors = "vanilla:19:injectors";
     internal const string Medication = "vanilla:20:medication";
@@ -17,7 +18,8 @@ internal static class VanillaVisualGroups
         "minibarrel" or "canteen" or "craftingbottle" or "waterbottle" or "waterjug" => "vanilla:03:liquid-containers",
         "sodacan" or "sodabottle" or "lemonade" or "chocolatemilk" or "milk" or "applejuice" or "icetea"
             or "energydrink" or "coffee" or "soup" => "vanilla:04:drinks",
-        "cereal" or "bowlofcereal" or "bread" or "pancake" or "cake" or "cookies" => "vanilla:05:grains",
+        "cereal" or "bread" or "pancake" or "cake" or "cookies" => Grains,
+        _ when item.IsVanillaCerealBowl => Grains,
         "nutrientbar" or "chocolatebar" or "candybar" or "hardcandy" or "chips" or "popcorn" => "vanilla:06:snacks",
         "paprikash" or "steak" or "pizzaslice" or "bucketofchicken" or "burger" or "pemmican" or "foliagemeal"
             or "nondescriptcan" or "dogfood" or "ketchup" => "vanilla:07:meals",

@@ -6,7 +6,7 @@ using HarmonyLib;
 
 namespace InventoryRuleSorter;
 
-[BepInPlugin(Guid, "Inventory Rule Sorter", "0.8.5")]
+[BepInPlugin(Guid, "Inventory Rule Sorter", "0.8.6")]
 [BepInDependency(CoreLibGuid)]
 [BepInDependency("casualtiesunknown.notenoughitems", BepInDependency.DependencyFlags.SoftDependency)]
 internal sealed partial class SorterPlugin : BaseUnityPlugin
