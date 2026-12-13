@@ -14,7 +14,7 @@
     "descending": { "type": "boolean", "default": false },
     "orderedValues": { "type": "array", "items": { "type": "string" }, "description": "Explicit priorities for text rules." },
     "groups": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/group" } },
-    "customTag": { "type": "string", "pattern": "\\S", "description": "Name of the visual sorting tag used by a VisualSimilarity rule." },
+    "customTag": { "type": "string", "pattern": "\\S", "description": "Plugin-relative visual tag reference, e.g. ./scripts/visual-similarity.js. Legacy tag names are also accepted." },
     "script": { "type": "string", "pattern": "\\S", "description": "JavaScript source declaring score(distance) and optionally classifyItem(item, context). Mutually exclusive with scriptFile." },
     "scriptFile": { "type": "string", "pattern": "\\S", "description": "Path to a VisualSimilarity .js script, relative to the rule directory. Mutually exclusive with script." }
   },
