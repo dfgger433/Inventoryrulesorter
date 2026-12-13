@@ -36,6 +36,24 @@ public sealed class ContainerRuleTests
     }
 
     [TestMethod]
+    public void CatalogLiquidRowsAndModMedicinesAreNotVessels()
+    {
+        var test = JavaScriptRule.Compile("function matches(item) { return !item.isLiquidContainer && item.hasLiquid('dose'); }");
+        var row = new ItemInfo("dose", null, null, true, "Liquid", null)
+            .WithRuntimeState(liquidTotal: double.NaN, liquidContents: [new("dose", 1)]);
+        Assert.IsTrue(test.Evaluate(row, _ => false));
+        foreach (var category in new[] { " DRUG ", "medicine", "ModStim", "custom" })
+        {
+            var drug = new ItemInfo("pill", null, "Addon", false, category, null,
+                tags: category == "custom" ? [" Medicine "] : null)
+                .WithRuntimeState(liquidCapacity: 5, liquidContents: [new("dose", 1)]);
+            Assert.IsTrue(test.Evaluate(drug, _ => false), category);
+        }
+        Assert.IsFalse(Item("non-vessel").WithRuntimeState(liquidCapacity: 0, liquidContents: []).IsLiquidContainer);
+        Assert.IsTrue(Item("empty-bottle").WithRuntimeState(liquidCapacity: 300, liquidContents: []).IsLiquidContainer);
+    }
+
+    [TestMethod]
     public void LiquidPredicateUsesPositiveLiveContentsAndNeverContainerCapacity()
     {
         var script = JavaScriptRule.Compile("""

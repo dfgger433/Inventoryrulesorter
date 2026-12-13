@@ -5,6 +5,9 @@ namespace InventoryRuleSorter;
 /// <summary>Purpose groups for vanilla items outside the equipment, tool and recipe families.</summary>
 internal static class VanillaVisualGroups
 {
+    internal const string Injectors = "vanilla:19:injectors";
+    internal const string Medication = "vanilla:20:medication";
+
     // The ordinal prefixes give sorting and outlines the same order as docs/VANILLA-GROUPS.md.
     internal static string? Find(ItemInfo item) => !item.IsVanilla ? null : item.Id switch
     {
@@ -33,10 +36,10 @@ internal static class VanillaVisualGroups
         "saline" or "ringersolution" or "bloodbag" or "bloodbaghuman" => "vanilla:17:infusions",
         "makeshiftlrd" or "lrd" or "aed" or "manualdefibrillator" or "minifleshrebuilder" or "chestdrain" => "vanilla:18:emergency",
         "syringe" or "autoinjector" or "bloodcoagulant" or "streptokinase" or "antiserum" or "opium" or "heroin"
-            or "naloxone" or "fentanyl" or "ceftriaxone" or "morphine" or "combatpen" => "vanilla:19:injectors",
+            or "naloxone" or "fentanyl" or "ceftriaxone" or "morphine" or "combatpen" => Injectors,
         "antirad" or "antibiotics" or "painkillers" or "naltrexone" or "amiodarone" or "sodiumnitroprusside"
             or "vasopressin" or "mindwipe" or "keratinbooster" or "antidepressants" or "sleepingpills"
-            or "braingrow" or "neuralbooster" => "vanilla:20:medication",
+            or "braingrow" or "neuralbooster" => Medication,
         "firestarter" or "lighter" or "torch" or "campfire" => "vanilla:21:fire",
         "lightbulb" or "flashlight" or "emergencylight" or "lantern" => "vanilla:22:lighting",
         "terrainscanner" or "nanotechscanner" or "geigercounter" or "rangefinder" => "vanilla:23:instruments",
@@ -51,6 +54,8 @@ internal static class VanillaVisualGroups
         "9mmround" or "556round" or "12gauge" or "casing" => "vanilla:31:ammo",
         "nopopcorn" or "bucketofnochicken" => "vanilla:32:packaging",
         "present" or "plushie" => "vanilla:33:gifts",
+        "smallbattery" or "mediumbattery" or "largebattery" => "vanilla:34:batteries",
+        _ when item.IsBatteryUpgrade => "vanilla:34:batteries",
         _ => null,
     };
 }

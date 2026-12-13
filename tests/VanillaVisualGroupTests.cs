@@ -53,6 +53,48 @@ public class VanillaVisualGroupTests
     }
 
     [TestMethod]
+    public void RebuilderIsAToolNotStorageAndDoesNotAffectModStorage()
+    {
+        var rule = Visual;
+        var storage = new SortRule(RuleKind.ContainerGroup);
+        var profile = new SortProfile([rule]);
+        ItemInfo Make(bool vanilla) => new ItemInfo("minifleshrebuilder", null, null, vanilla, "utility", null)
+            .WithContainerInfo(true, 5, false, null).WithRuntimeState();
+        var tool = Make(true);
+        var box = new ItemInfo("medkit", null, null, true, "container", null).WithContainerInfo(true, 10, false, null);
+        Assert.AreEqual("tool:none", OutlinePage.Value(tool, rule, profile));
+        Assert.AreEqual("other", OutlinePage.Value(tool, storage, profile));
+        Assert.AreEqual("container", OutlinePage.Value(Make(false), rule, profile));
+        CollectionAssert.AreEqual(new[] { box, tool }, RuleSorter.Sort([tool, box], new SortProfile([storage])).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow("sleepingpills", "drug", "vanilla:20:medication")]
+    [DataRow("morphine", "drug", "vanilla:19:injectors")]
+    [DataRow("paincream", "medical", "vanilla:14:wound-care")]
+    [DataRow("braingrow", "medical", "vanilla:20:medication")]
+    [DataRow("syringe", "custom", "vanilla:19:injectors")]
+    public void MedicinesKeepTheirPurposesAndLiquidData(string id, string category, string expected)
+    {
+        var rule = Visual;
+        var liquid = new SortRule(RuleKind.LiquidContainerGroup);
+        var profile = new SortProfile([rule]);
+        var definition = new ItemInfo(id, null, null, true, category, null).WithContainerInfo(false, null, true, 25);
+        var live = definition.WithRuntimeState(liquidContents: [new("dose", 5)]);
+        var bottle = new ItemInfo("canteen", null, null, true, "custom", null)
+            .WithContainerInfo(false, null, true, 500).WithRuntimeState(liquidContents: [new("dose", 5)]);
+        foreach (var item in new[] { definition, live })
+        {
+            Assert.AreEqual(expected, OutlinePage.Value(item, rule, profile));
+            Assert.AreEqual("other", OutlinePage.Value(item, liquid, profile));
+            Assert.AreEqual(25d, item.LiquidCapacity);
+        }
+        Assert.AreEqual(5d, live.LiquidTotal);
+        Assert.AreEqual("liquid-container", OutlinePage.Value(bottle, rule, profile));
+        CollectionAssert.AreEqual(new[] { bottle, live }, RuleSorter.Sort([live, bottle], new SortProfile([liquid])).ToArray());
+    }
+
+    [TestMethod]
     [DataRow(false, false)]
     [DataRow(false, true)]
     [DataRow(true, false)]
