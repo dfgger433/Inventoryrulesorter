@@ -53,19 +53,24 @@ public class VanillaVisualGroupTests
     }
 
     [TestMethod]
-    public void RebuilderIsAToolNotStorageAndDoesNotAffectModStorage()
+    public void RebuilderGroupsWithEmergencyEquipmentWithoutAffectingModItems()
     {
         var rule = Visual;
         var storage = new SortRule(RuleKind.ContainerGroup);
         var profile = new SortProfile([rule]);
         ItemInfo Make(bool vanilla) => new ItemInfo("minifleshrebuilder", null, null, vanilla, "utility", null)
             .WithContainerInfo(true, 5, false, null).WithRuntimeState();
-        var tool = Make(true);
+        var rebuilder = Make(true);
         var box = new ItemInfo("medkit", null, null, true, "container", null).WithContainerInfo(true, 10, false, null);
-        Assert.AreEqual("tool:none", OutlinePage.Value(tool, rule, profile));
-        Assert.AreEqual("other", OutlinePage.Value(tool, storage, profile));
+        Assert.IsFalse(profile.HasCustomTag(rebuilder, BuiltInTags.Tool));
+        Assert.AreEqual("vanilla:18:emergency", OutlinePage.Value(rebuilder, rule, profile));
+        Assert.AreEqual("other", OutlinePage.Value(rebuilder, storage, profile));
+        CollectionAssert.AreEqual(new[] { box, rebuilder }, RuleSorter.Sort([rebuilder, box], new SortProfile([storage])).ToArray());
+
+        ItemInfo Tagged(bool vanilla) => new ItemInfo("MiniFleshRebuilder", null, null, vanilla, "utility", null, tags: ["tool"]);
+        Assert.AreEqual("vanilla:18:emergency", OutlinePage.Value(Tagged(true), rule, profile));
+        Assert.AreEqual("tool:none", OutlinePage.Value(Tagged(false), rule, profile));
         Assert.AreEqual("container", OutlinePage.Value(Make(false), rule, profile));
-        CollectionAssert.AreEqual(new[] { box, tool }, RuleSorter.Sort([tool, box], new SortProfile([storage])).ToArray());
     }
 
     [TestMethod]

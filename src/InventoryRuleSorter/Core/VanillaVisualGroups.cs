@@ -5,6 +5,7 @@ namespace InventoryRuleSorter;
 /// <summary>Purpose groups for vanilla items outside the equipment, tool and recipe families.</summary>
 internal static class VanillaVisualGroups
 {
+    private const string Emergency = "vanilla:18:emergency";
     internal const string Injectors = "vanilla:19:injectors";
     internal const string Medication = "vanilla:20:medication";
 
@@ -34,7 +35,8 @@ internal static class VanillaVisualGroups
         "disinfectant" or "alcohol" or "bleach" or "spraybottle" or "antisepticmush" => "vanilla:15:disinfection",
         "splint" or "carcasssplint" or "boneweldingtool" or "peglimb" or "steelprosthesis" or "peo" => "vanilla:16:orthopedics",
         "saline" or "ringersolution" or "bloodbag" or "bloodbaghuman" => "vanilla:17:infusions",
-        "makeshiftlrd" or "lrd" or "aed" or "manualdefibrillator" or "minifleshrebuilder" or "chestdrain" => "vanilla:18:emergency",
+        "makeshiftlrd" or "lrd" or "aed" or "manualdefibrillator" or "chestdrain" => Emergency,
+        _ when item.IsVanillaMiniFleshRebuilder => Emergency,
         "syringe" or "autoinjector" or "bloodcoagulant" or "streptokinase" or "antiserum" or "opium" or "heroin"
             or "naloxone" or "fentanyl" or "ceftriaxone" or "morphine" or "combatpen" => Injectors,
         "antirad" or "antibiotics" or "painkillers" or "naltrexone" or "amiodarone" or "sodiumnitroprusside"
