@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace InventoryRuleSorter;
 
-/// <summary>A named group containing explicit item IDs and items selected by its optional script.</summary>
+/// <summary>A named item group or a visual sorting script referenced by a rule.</summary>
 public sealed class CustomTag
 {
     private readonly HashSet<string> members = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -36,7 +36,19 @@ public sealed class CustomTag
         ItemIds = ids.AsReadOnly();
     }
 
-    /// <summary>Gets the name referenced by a <see cref="RuleMatchField.CustomTag"/> match.</summary>
+    internal static CustomTag Visual(string name, string script) => new(name, script);
+
+    private CustomTag(string name, string script) : this(name, Array.Empty<string>())
+    {
+        if (LegacyRuleSource.IsRetired(script)) throw new FormatException("A visual tag requires function score(distance).");
+        Distance = SimilarityScript.Compile(script);
+        VisualScript = script;
+    }
+
+    internal string? VisualScript { get; }
+    internal SimilarityScript? Distance { get; }
+
+    /// <summary>Gets the name referenced by a custom tag match or a visual rule.</summary>
     public string Name { get; }
 
     /// <summary>Gets the distinct item IDs, including IDs absent from the current game registry.</summary>

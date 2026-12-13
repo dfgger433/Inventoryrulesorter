@@ -14,6 +14,7 @@
     "descending": { "type": "boolean", "default": false },
     "orderedValues": { "type": "array", "items": { "type": "string" }, "description": "Explicit priorities for text rules." },
     "groups": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/group" } },
+    "customTag": { "type": "string", "pattern": "\\S", "description": "Name of the visual sorting tag used by a VisualSimilarity rule." },
     "script": { "type": "string", "pattern": "\\S", "description": "JavaScript source declaring score(distance) and optionally classifyItem(item, context). Mutually exclusive with scriptFile." },
     "scriptFile": { "type": "string", "pattern": "\\S", "description": "Path to a VisualSimilarity .js script, relative to the rule directory. Mutually exclusive with script." }
   },
@@ -34,13 +35,14 @@
       "if": { "properties": { "kind": { "const": "VisualSimilarity" } }, "required": ["kind"] },
       "then": {
         "oneOf": [
-          { "required": ["script"], "not": { "required": ["scriptFile"] } },
-          { "required": ["scriptFile"], "not": { "required": ["script"] } }
+          { "required": ["customTag"] },
+          { "required": ["script"] },
+          { "required": ["scriptFile"] }
         ],
         "properties": { "groups": { "maxItems": 0 }, "orderedValues": { "maxItems": 0 } }
       },
       "else": {
-        "not": { "anyOf": [{ "required": ["script"] }, { "required": ["scriptFile"] }] }
+        "not": { "anyOf": [{ "required": ["customTag"] }, { "required": ["script"] }, { "required": ["scriptFile"] }] }
       }
     }
   ],

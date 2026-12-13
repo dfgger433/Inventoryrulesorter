@@ -142,6 +142,83 @@ public sealed class ProfileStoreJavaScriptTests
     }
 
     [TestMethod]
+    public void CustomRulePageOnlyRoundTripsSingleCustomTagMatchesAndVisualReferences()
+    {
+        Write("01.json", """{"kind":"Group","groups":[{"name":"Old","script":"function matches(item){return item.id==='old';}"}]}""");
+        Write("02.json", """{"kind":"Group","groups":[{"name":"Game","match":{"Tag":["a"]}}]}""");
+        Write("03.json", """{"kind":"Group","groups":[{"name":"Mixed","match":{"Tag":["a"],"CustomTag":["a"]}}]}""");
+        Write("04.json", """{"kind":"Group","groups":[{"name":"Many","match":{"CustomTag":["a","b"]}}]}""");
+        Write("05.json", """{"kind":"VisualSimilarity","script":"function score(distance){ return 1; }"}""");
+        Write("06.json", """{"kind":"Group","groups":[{"name":"Preserved","match":{"CustomTag":["工具"]}}]}""");
+        var original = ProfileStore.LoadWithDefaults(Rules);
+        var editable = original.Rules.Single(TagRuleDraft.CanEdit);
+        Assert.AreSame(original.Rules[5], editable);
+        var second = TagRuleDraft.Group("材料", editable.Groups);
+        var updated = TagRuleDraft.Build([second, editable.Groups[0]], original.CustomTags, true, "Reordered");
+        var visual = TagRuleDraft.Build([TagRuleDraft.Group(BuiltInTags.Visual, [])], original.CustomTags, false, "Visual");
+        Assert.IsTrue(TagRuleDraft.CanEdit(visual));
+        Assert.AreEqual(RuleKind.VisualSimilarity, visual.Kind);
+        ProfileStore.Save(Rules, new SortProfile(original.Rules.Take(5).Append(updated).Append(visual), original.CustomTags));
+        var saved = ProfileStore.LoadWithDefaults(Rules);
+        Assert.AreEqual(original.Rules[0].Groups.Single().Condition!.Script, saved.Rules[0].Groups.Single().Condition!.Script);
+        Assert.AreEqual(original.Rules[4].Script, saved.Rules[4].Script);
+        Assert.IsTrue(saved.Rules[1].Groups.Single().Match.ContainsKey(RuleMatchField.Tag));
+        Assert.AreEqual("Preserved", saved.Rules[5].Groups[1].Name);
+        Assert.IsTrue(saved.Rules[5].Descending);
+        CollectionAssert.AreEqual(new[] { "材料", "工具" }, saved.Rules[5].Groups.Select(TagRuleDraft.Key).ToArray());
+        Assert.AreEqual(BuiltInTags.Visual, saved.Rules[6].VisualTagName);
+        Assert.AreEqual("old", RuleSorter.Sort(new[] { new ItemInfo("other", null, null, true, null, null),
+            new ItemInfo("old", null, null, true, null, null) }, saved).First().Id);
+    }
+
+    [TestMethod]
+    public void VisualTagsRequireMembershipDependenciesAndCannotBeUsedAsBooleans()
+    {
+        var broken = CustomTag.Visual("Layout", "function classifyItem(item,context){return context.group('missing')?'tool':'other';} function score(distance){return 0;}");
+        StringAssert.Contains(Assert.ThrowsExactly<ArgumentException>(() => new SortProfile([], [broken])).Message, "missing");
+        var group = new SortRule([TagRuleDraft.Group(BuiltInTags.Visual, [])]);
+        Assert.ThrowsExactly<ArgumentException>(() => new SortProfile([group]));
+        var predicate = new CustomTag("member", [], DynamicTagCondition.FromJavaScript("function matches(item,context){return context.group('视觉同类相邻');}"));
+        Assert.ThrowsExactly<ArgumentException>(() => new SortProfile([], [predicate]));
+    }
+
+    [TestMethod]
+    public void NamedVisualTagRebindsForSortingAndOutlinesWithoutChangingTheOriginalProfile()
+    {
+        Write("visual.json", """{"kind":"VisualSimilarity","customTag":" Layout "}""");
+        Write("tags/layout.json", """
+            {"kind":"VisualSimilarity","name":"layout","script":"function classifyItem(item,context){return context.group('A')?'tool':'other';} function score(distance){return 0;}"}
+            """);
+        Write("tags/a.json", """{"name":"A","itemIds":["a"]}""");
+        var original = ProfileStore.Load(Rules);
+        var a = new ItemInfo("a", null, null, true, null, null);
+        var b = new ItemInfo("b", null, null, true, null, null);
+        var replacement = CustomTag.Visual("Layout", "function classifyItem(item,context){return item.id==='b'?'tool':'other';} function score(distance){return 0;}");
+        var updated = new SortProfile(original.Rules, [replacement]);
+        Assert.AreSame(b, RuleSorter.Sort([a, b], updated).First());
+        Assert.AreEqual("tool:none", OutlinePage.Value(b, updated.Rules.Single(), updated));
+        Assert.AreSame(a, RuleSorter.Sort([b, a], original).First());
+        Assert.AreEqual("other", OutlinePage.Value(b, original.Rules.Single(), original));
+        ProfileStore.Save(Rules, updated);
+        Assert.AreEqual(replacement.VisualScript, ProfileStore.Load(Rules).Rules.Single().Script);
+    }
+
+    [TestMethod]
+    [DataRow("{\"kind\":\"VisualSimilarity\",\"customTag\":\" \"}")]
+    [DataRow("{\"kind\":\"VisualSimilarity\",\"customTag\":5}")]
+    [DataRow("{\"kind\":\"VisualSimilarity\",\"customTag\":\"missing\"}")]
+    [DataRow("{\"kind\":\"VisualSimilarity\",\"customTag\":\"工具\"}")]
+    [DataRow("{\"kind\":\"VisualSimilarity\",\"customTag\":\"视觉同类相邻\",\"script\":\"function score(distance){return 0;}\"}")]
+    [DataRow("{\"kind\":\"VisualSimilarity\",\"customTag\":\"视觉同类相邻\",\"scriptFile\":\"x.js\"}")]
+    [DataRow("{\"kind\":\"Name\",\"customTag\":\"视觉同类相邻\"}")]
+    public void InvalidVisualTagReferenceFailsOnSingleFileAndDirectoryLoad(string json)
+    {
+        string path = Write("visual.json", json);
+        Assert.ThrowsExactly<InvalidDataException>(() => ProfileStore.Load(Rules));
+        Assert.ThrowsExactly<InvalidDataException>(() => InventorySortApi.LoadRuleFile(path));
+    }
+
+    [TestMethod]
     public void OldDistanceBodiesAreRetiredAcrossDirectoryCandidateSingleFileAndSave()
     {
         const string legacy = "// V1\nreturn 2 * distance('Category');";

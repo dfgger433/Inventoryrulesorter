@@ -1,0 +1,5 @@
+{
+  "name": "视觉同类相邻",
+  "kind": "VisualSimilarity",
+  "scriptFile": "scripts/visual-similarity.js"
+}

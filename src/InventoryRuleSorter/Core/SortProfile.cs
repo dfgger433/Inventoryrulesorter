@@ -122,17 +122,46 @@ namespace InventoryRuleSorter
         public static SortRule VisualSimilarity(string script, bool descending = false, string? displayName = null) =>
             new SortRule(RuleKind.VisualSimilarity, descending, null, displayName, null, script);
 
-        /// <summary>Gets the text of a visual similarity rule, or null for other rules.</summary>
+        internal static SortRule FromVisualTag(string tagName, bool descending, string? displayName) =>
+            new(RuleKind.VisualSimilarity, descending, null, displayName, null, visualTagName: tagName);
+
+        internal SortRule BindVisualTag(List<CustomTag> tags)
+        {
+            if (VisualTagName == null) return this;
+            var source = tags.Find(tag => StringComparer.OrdinalIgnoreCase.Equals(tag.Name, VisualTagName));
+            if (source == null)
+            {
+                // A standalone LoadRuleFile result must bring its definition into a new profile, too.
+                source = visualTag ?? BuiltInTags.Find(VisualTagName);
+                if (source != null) tags.Add(source);
+            }
+            if (source?.Distance == null)
+                throw new ArgumentException($"VisualSimilarity '{DisplayName}' requires a visual custom tag named '{VisualTagName}'.");
+            return ReferenceEquals(source, visualTag) ? this : new SortRule(Kind, Descending, null, DisplayName, null,
+                visualTagName: VisualTagName, visualTag: source);
+        }
+
+        private readonly CustomTag? visualTag;
+        internal string? VisualTagName { get; }
+
+        /// <summary>Gets the resolved visual similarity script, or null for other rules.</summary>
         public string? Script { get; }
         internal SimilarityScript? Distance { get; }
 
         private SortRule(RuleKind kind, bool descending, IEnumerable<string>? orderedValues, string? displayName,
-            IEnumerable<RuleGroup>? groups, string? script = null)
+            IEnumerable<RuleGroup>? groups, string? script = null, string? visualTagName = null, CustomTag? visualTag = null)
         {
             if (!Enum.IsDefined(typeof(RuleKind), kind))
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown inventory sort rule kind.");
 
-            if (kind == RuleKind.VisualSimilarity)
+            if (visualTagName != null)
+            {
+                VisualTagName = visualTagName;
+                this.visualTag = visualTag;
+                Script = visualTag?.VisualScript;
+                Distance = visualTag?.Distance;
+            }
+            else if (kind == RuleKind.VisualSimilarity)
             {
                 Script = script ?? throw new ArgumentException("VisualSimilarity requires a distance script.", nameof(script));
                 Distance = SimilarityScript.Compile(script);
@@ -170,7 +199,7 @@ namespace InventoryRuleSorter
 
         internal bool UsesIdRanks => Kind is RuleKind.IdCluster or RuleKind.IdSimilarity;
 
-        internal SortRule WithDirection(bool descending) => new SortRule(Kind, descending, OrderedValues, DisplayName, Groups, Script);
+        internal SortRule WithDirection(bool descending) => new SortRule(Kind, descending, OrderedValues, DisplayName, Groups, Script, VisualTagName, visualTag);
 
         internal int GroupRank(ItemInfo item, SortProfile profile)
         {
@@ -226,9 +255,6 @@ namespace InventoryRuleSorter
                 copy.Add(rule);
             }
 
-            Rules = copy.AsReadOnly();
-            NeedsInputOrder = copy.Exists(rule => rule.UsesIdRanks || rule.Kind == RuleKind.VisualSimilarity);
-
             var tags = new List<CustomTag>();
             foreach (var tag in customTags)
             {
@@ -236,7 +262,10 @@ namespace InventoryRuleSorter
                     throw new ArgumentException("A sorting profile cannot contain a null tag.", nameof(customTags));
                 tags.Add(tag);
             }
+            for (int i = 0; i < copy.Count; i++) copy[i] = copy[i].BindVisualTag(tags);
             CustomTags = tags.AsReadOnly();
+            Rules = copy.AsReadOnly();
+            NeedsInputOrder = copy.Exists(rule => rule.UsesIdRanks || rule.Kind == RuleKind.VisualSimilarity);
             matcher = new CustomTagMatcher(this);
         }
 

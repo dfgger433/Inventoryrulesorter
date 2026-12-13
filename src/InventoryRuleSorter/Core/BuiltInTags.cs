@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace InventoryRuleSorter;
@@ -9,6 +10,7 @@ internal static class BuiltInTags
     internal const string Material = "材料";
     internal const string Tool = "工具";
     internal const string Equipment = "装备";
+    internal const string Visual = "视觉同类相邻";
 
     internal static IReadOnlyList<CustomTag> Definitions { get; } = Array.AsReadOnly(new[]
     {
@@ -29,7 +31,15 @@ internal static class BuiltInTags
                 return item.equipmentSlot.trim().length > 0;
             }
             """),
+        VisualDefault(),
     });
+
+    // Standalone rule files and third-party profiles may not have a default-tags directory.
+    private static CustomTag VisualDefault()
+    {
+        using var reader = new StreamReader(typeof(BuiltInTags).Assembly.GetManifestResourceStream("InventoryRuleSorter.VisualTag.js")!);
+        return CustomTag.Visual(Visual, reader.ReadToEnd());
+    }
 
     internal static CustomTag? Find(string name) => Definitions.FirstOrDefault(tag =>
         StringComparer.OrdinalIgnoreCase.Equals(tag.Name, name));

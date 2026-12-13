@@ -28,7 +28,11 @@ internal sealed class CustomTagMatcher
 
         var rules = profile.Rules.Where(r => r.DisplayName != null).ToLookup(r => r.DisplayName!, Names);
         foreach (var plan in tags.Values)
+        {
             if (plan.Tag?.Condition is { } condition) BindScript(plan, condition, rules);
+            if (plan.Tag?.Distance is { } visual)
+                foreach (string reference in visual.References) Bind(plan, reference, rules);
+        }
         Func<ItemInfo, string, bool> deferredTags = (item, name) => tags.TryGetValue(name, out var tag) && Resolve(tag, item, true);
         foreach (var pair in groups)
         {
@@ -43,7 +47,11 @@ internal sealed class CustomTagMatcher
                     {
                         // Standalone match-based rules can name a tag that has not been defined yet.
                         foreach (var name in field.Value)
-                            if (tags.TryGetValue(name, out var tag)) plan.Dependencies.Add(tag);
+                            if (tags.TryGetValue(name, out var tag))
+                            {
+                                if (tag.Tag?.Distance != null) throw new ArgumentException($"{plan.Name}: visual tag '{name}' requires VisualSimilarity.");
+                                plan.Dependencies.Add(tag);
+                            }
                     }
                     else plan.Uses |= InputFor(field.Key);
                 }
@@ -110,6 +118,7 @@ internal sealed class CustomTagMatcher
                 return (item, _) => filter.MatchesFields(item, NeverTag);
             case "custom":
                 if (!tags.TryGetValue(value, out var target)) throw Invalid("custom tag not found");
+                if (target.Tag?.Distance != null) throw Invalid("visual tags cannot be used as membership conditions");
                 plan.Dependencies.Add(target);
                 return (item, defer) => Resolve(target, item, defer);
             case "rule":
