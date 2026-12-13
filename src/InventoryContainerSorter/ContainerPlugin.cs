@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.CompilerServices;
 using BepInEx;
 using HarmonyLib;
@@ -11,8 +12,8 @@ using UnityEngine.UI;
 
 namespace InventoryContainerSorter;
 
-[BepInPlugin(Guid, "Inventory Container Sorter", "0.11.0")]
-[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.11.0")]
+[BepInPlugin(Guid, "Inventory Container Sorter", "0.12.1")]
+[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.12.1")]
 internal sealed class ContainerPlugin : BaseUnityPlugin
 {
     private const string Guid = "casualtiesunknown.inventorycontainersorter";
@@ -20,11 +21,12 @@ internal sealed class ContainerPlugin : BaseUnityPlugin
     private static ContainerPlugin? active;
     private Harmony? harmony;
     private ContainerOptions options = null!;
-    private readonly SortButton button = new();
+    private SortButton button = null!;
 
     private void Awake()
     {
         options = new ContainerOptions(Config);
+        button = new SortButton(Path.GetDirectoryName(Info.Location)!, SorterPlugin.TexturePack, message => Logger.LogWarning(message));
         harmony = new Harmony(Guid);
         harmony.Patch(AccessTools.Method(typeof(PlayerCamera), nameof(PlayerCamera.RepopulateContainer)),
             postfix: new HarmonyMethod(typeof(ContainerPlugin), nameof(ArrangeButtons))
@@ -52,7 +54,7 @@ internal sealed class ContainerPlugin : BaseUnityPlugin
     private void OnDestroy()
     {
         harmony?.UnpatchSelf();
-        button.Dispose();
+        button?.Dispose();
     }
 
     private static bool Visible(GameObject obj) => obj && obj.activeInHierarchy;

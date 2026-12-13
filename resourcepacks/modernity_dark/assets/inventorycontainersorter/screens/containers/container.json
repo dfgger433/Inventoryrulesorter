@@ -1,0 +1,5 @@
+{
+  "images": {
+    "sortIcon": {"texture": "inventorycontainersorter:textures/gui/container/upgrade_sorting.png", "srcRect": [0, 0, 16, 16]}
+  }
+}

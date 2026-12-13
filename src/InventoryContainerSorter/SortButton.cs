@@ -1,10 +1,11 @@
 using System;
 using System.IO;
+using InventoryRuleSorter;
 using UnityEngine;
 
 namespace InventoryContainerSorter;
 
-internal sealed class SortButton : IDisposable
+internal sealed class SortButton(string pluginDirectory, string packId, Action<string> warn) : IDisposable
 {
     private Texture2D? icon;
     private GUIStyle? hintStyle;
@@ -61,8 +62,12 @@ internal sealed class SortButton : IDisposable
         return clicked;
     }
 
-    private static Texture2D LoadIcon()
+    private Texture2D LoadIcon()
     {
+        var screen = MaterialScreen.Container(Path.Combine(pluginDirectory, "resourcepacks"), packId, warn);
+        var icon = EditorTheme.LoadIcon(screen, warn);
+        if (icon != null) return icon;
+
         using var stream = typeof(SortButton).Assembly.GetManifestResourceStream("InventoryContainerSorter.Sort.png");
         using var bytes = new MemoryStream();
         stream!.CopyTo(bytes);

@@ -3,19 +3,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.RegularExpressions;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 namespace InventoryRuleSorter;
 
 internal sealed class EditorTheme : IDisposable
 {
-    private const string AssetNamespace = "inventoryrulesorter";
-    private const string ScreenPath = "screens/editors/rule_editor.json";
-    private static readonly Regex PackId = new Regex(@"\A[a-z0-9][a-z0-9_-]{0,47}\z", RegexOptions.CultureInvariant);
-    private static readonly Regex TexturePath = new Regex(@"\Ainventoryrulesorter:textures/gui/(?:[a-z0-9_-]+/)*[a-z0-9_-]+\.png\z", RegexOptions.CultureInvariant);
     private static readonly string[] Keys =
     {
         "panel", "header", "well", "button", "buttonHover", "buttonPressed", "buttonDisabled", "selected", "primary", "sortIcon",
@@ -59,22 +52,17 @@ internal sealed class EditorTheme : IDisposable
 
     internal void Select(string id)
     {
-        string requested = PackId.IsMatch(id ?? string.Empty) ? id! : "default";
-        if (selectedPack == requested) return;
+        if (selectedPack == id) return;
         ReleaseImages();
-        selectedPack = requested;
+        selectedPack = id;
         initialized = false;
 
-        Pack baseline = ReadPack("default") ?? new Pack(false, Path.Combine(root, "default"), new JObject());
-        Pack active = requested == "default" ? baseline : ReadPack(requested) ?? baseline;
-        dark = active.Dark;
+        var screen = MaterialScreen.Editor(root, id, warn);
+        dark = screen.Dark;
         using var atlases = new AtlasCache(warn);
         foreach (string key in Keys)
         {
-            JObject? defaults = baseline.Images[key] as JObject;
-            JObject? definition = active.Images[key] as JObject ?? defaults;
-            Slice? slice = LoadSlice(active, definition, atlases);
-            if (slice == null && active != baseline) slice = LoadSlice(baseline, defaults, atlases);
+            Slice? slice = LoadSlice(screen, key, atlases);
             if (slice != null) images.Add(key, slice);
         }
     }
@@ -272,50 +260,24 @@ internal sealed class EditorTheme : IDisposable
         state.textColor = slice == null ? Color.white : muted ? Secondary(slice.Dark) : Foreground(slice.Dark);
     }
 
-    private Pack? ReadPack(string id)
+    internal static Texture2D? LoadIcon(MaterialScreen screen, Action<string>? warn)
     {
-        string directory = Path.Combine(root, id);
-        try
-        {
-            var manifest = JObject.Parse(File.ReadAllText(Path.Combine(directory, "pack.json")));
-            JToken? name = manifest["name"];
-            if (name?.Type != JTokenType.String && name?.Type != JTokenType.Object)
-                throw new InvalidDataException("pack.json must contain a name.");
-            string path = Path.Combine(directory, "assets", AssetNamespace, ScreenPath);
-            var definitions = File.Exists(path) ? JObject.Parse(File.ReadAllText(path))["images"] as JObject : null;
-            return new Pack(manifest["dark"]?.Type == JTokenType.Boolean && (bool)manifest["dark"]!, directory, definitions ?? new JObject());
-        }
-        catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is JsonException)
-        {
-            warn?.Invoke($"Could not read sort editor material pack '{id}': {error.Message}");
-            return null;
-        }
+        using var atlases = new AtlasCache(warn);
+        return LoadSlice(screen, "sortIcon", atlases)?.Texture;
     }
 
-    private static Slice? LoadSlice(Pack pack, JObject? definition, AtlasCache atlases)
+    private static Slice? LoadSlice(MaterialScreen screen, string key, AtlasCache atlases)
     {
-        if (definition?["texture"] is not JValue source || source.Type != JTokenType.String ||
-            source.Value is not string texturePath || !TexturePath.IsMatch(texturePath) ||
-            definition["srcRect"] is not JArray rect || rect.Count != 4 || !TryInt(rect[0], out int x) ||
-            !TryInt(rect[1], out int y) || !TryInt(rect[2], out int w) || !TryInt(rect[3], out int h)) return null;
-        int border = 0;
-        if (definition.TryGetValue("border", out JToken? value) && !TryInt(value, out border)) return null;
-        if (x < 0 || y < 0 || w <= 0 || h <= 0 || border < 0 || (long)border * 2 >= Math.Min(w, h)) return null;
-        string path = Path.Combine(pack.Directory, "assets", AssetNamespace, texturePath.Substring(AssetNamespace.Length + 1));
-        Texture2D? sourceTexture = atlases.Get(path);
-        if (!sourceTexture || x > sourceTexture!.width - w || y > sourceTexture.height - h) return null;
-        Texture2D target = MakeTexture(w, h);
-        target.SetPixels(sourceTexture.GetPixels(x, sourceTexture.height - y - h, w, h));
-        target.Apply(false, true);
-        // The blue highlight is a light surface even in Modernity Dark.
-        bool dark = definition["dark"]?.Type == JTokenType.Boolean ? (bool)definition["dark"]! : pack.Dark;
-        return new Slice(target, border, dark);
-    }
-
-    private static bool TryInt(JToken token, out int value)
-    {
-        value = 0;
-        return token.Type == JTokenType.Integer && int.TryParse(token.ToString(Formatting.None), out value);
+        foreach (var image in screen.Sources(key))
+        {
+            Texture2D? source = atlases.Get(image.Path);
+            if (!source || !image.Fits(source!.width, source.height)) continue;
+            Texture2D target = MakeTexture(image.Width, image.Height);
+            target.SetPixels(source.GetPixels(image.X, source.height - image.Y - image.Height, image.Width, image.Height));
+            target.Apply(false, true);
+            return new Slice(target, image.Border, image.Dark);
+        }
+        return null;
     }
 
     private static Texture2D MakeTexture(int w, int h) => new Texture2D(w, h, TextureFormat.RGBA32, false)
@@ -336,13 +298,6 @@ internal sealed class EditorTheme : IDisposable
         ReleaseImages();
         if (chineseFont) UnityEngine.Object.Destroy(chineseFont);
         chineseFont = null;
-    }
-
-    private sealed class Pack(bool dark, string directory, JObject images)
-    {
-        internal bool Dark { get; } = dark;
-        internal string Directory { get; } = directory;
-        internal JObject Images { get; } = images;
     }
 
     private sealed class Slice(Texture2D texture, int border, bool dark)
@@ -374,11 +329,11 @@ internal sealed class EditorTheme : IDisposable
                     texture = MakeTexture(2, 2);
                     if (!ImageConversion.LoadImage(texture, data)) throw new InvalidDataException("Could not decode the PNG.");
                 }
-                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is UnityException)
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or UnityException)
                 {
                     if (texture) UnityEngine.Object.Destroy(texture);
                     texture = null;
-                    warn?.Invoke($"Could not load sort editor texture '{path}': {error.Message}");
+                    warn?.Invoke($"Could not load texture '{path}': {error.Message}");
                 }
             }
             cache[path] = texture;
