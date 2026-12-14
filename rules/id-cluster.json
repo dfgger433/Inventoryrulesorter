@@ -1,5 +1,5 @@
 {
-  "name": "按物品 ID 聚拢",
+  "name": "rule.name.IdCluster",
   "kind": "IdCluster",
   "descending": false
 }

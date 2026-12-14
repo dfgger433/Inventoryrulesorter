@@ -1,0 +1,4 @@
+{
+  "name": "tag.name.fallback",
+  "scriptFile": "./rules/scripts/fallback.js"
+}

@@ -13,19 +13,25 @@ public sealed class CustomTag
     /// <param name="itemIds">Item IDs to trim and deduplicate case-insensitively. Blank IDs are skipped.</param>
     /// <exception cref="ArgumentException"><paramref name="name"/> is blank.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="itemIds"/> is null.</exception>
-    public CustomTag(string name, IEnumerable<string> itemIds) : this(name, itemIds, null) { }
+    public CustomTag(string name, IEnumerable<string> itemIds) : this(name, itemIds, condition: null) { }
 
     /// <summary>Creates a tag that accepts explicit IDs first, then evaluates its optional condition.</summary>
     /// <param name="name">The nonblank tag name.</param>
     /// <param name="itemIds">The explicit IDs, compared case-insensitively.</param>
     /// <param name="condition">The script evaluated for items not listed by ID, or null for a static tag.</param>
     public CustomTag(string name, IEnumerable<string> itemIds, DynamicTagCondition? condition)
+        : this(name, itemIds, condition, null) { }
+
+    internal CustomTag(string name, IEnumerable<string> itemIds, DynamicTagCondition? condition, string? reference,
+        bool externalDefault = false)
     {
         Condition = condition;
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A custom tag needs a name.", nameof(name));
         if (itemIds == null) throw new ArgumentNullException(nameof(itemIds));
 
         Name = name.Trim();
+        Reference = reference ?? BuiltInTags.LegacyPath(Name) ?? Name;
+        ExternalDefault = externalDefault;
         var ids = new List<string>();
         foreach (string value in itemIds)
         {
@@ -36,9 +42,17 @@ public sealed class CustomTag
         ItemIds = ids.AsReadOnly();
     }
 
-    internal static CustomTag Visual(string name, string script) => new(name, script);
+    internal string Reference { get; }
+    internal bool ExternalDefault { get; }
+    internal bool MatchesKey(string key) => StringComparer.OrdinalIgnoreCase.Equals(Reference, key) ||
+        StringComparer.OrdinalIgnoreCase.Equals(Name, key) || BuiltInTags.MatchesLegacy(Reference, key) ||
+        StringComparer.OrdinalIgnoreCase.Equals(Reference, BuiltInTags.LegacyPath(key));
 
-    private CustomTag(string name, string script) : this(name, Array.Empty<string>())
+    internal static CustomTag Visual(string name, string script, string? reference = null, bool externalDefault = false) =>
+        new(name, script, reference, externalDefault);
+
+    private CustomTag(string name, string script, string? reference, bool externalDefault)
+        : this(name, Array.Empty<string>(), null, reference, externalDefault)
     {
         if (LegacyRuleSource.IsRetired(script)) throw new FormatException("A visual tag requires function score(distance).");
         Distance = SimilarityScript.Compile(script);

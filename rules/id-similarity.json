@@ -1,5 +1,5 @@
 {
-  "name": "物品 ID 相似度",
+  "name": "rule.name.IdSimilarity",
   "kind": "IdSimilarity",
   "descending": false
 }

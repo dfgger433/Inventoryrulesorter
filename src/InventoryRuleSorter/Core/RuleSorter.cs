@@ -100,13 +100,15 @@ namespace InventoryRuleSorter
                 if (rule.Kind == RuleKind.VisualSimilarity)
                 {
                     var ranks = new Dictionary<ItemInfo, (VisualClassification Group, int Path)>();
-                    foreach (var group in ties.Values) VisualPath.Rank(group, rule.Distance!, profile, ranks);
+                    foreach (var group in ties.Values) VisualPath.Rank(group, rule.Distance!, profile, ranks, rule.Descending);
                     stages[i] = (a, b) =>
                     {
                         if (!ranks.TryGetValue(a, out var left)) left = (VisualClassification.From(a, rule.Distance, profile), int.MaxValue);
                         if (!ranks.TryGetValue(b, out var right)) right = (VisualClassification.From(b, rule.Distance, profile), int.MaxValue);
                         int order = left.Group.CompareTo(right.Group);
-                        return order != 0 ? order : CompareRank(left.Path, right.Path, rule.Descending);
+                        if (order != 0) return order;
+                        bool reversePath = rule.Descending && !(left.Group.UsesRecipeOrder && rule.Distance!.HasItemClassifier);
+                        return CompareRank(left.Path, right.Path, reversePath);
                     };
                 }
                 else
@@ -209,7 +211,7 @@ namespace InventoryRuleSorter
             return amount != 0 ? amount : CompareIds(left.LiquidTypeIds, right.LiquidTypeIds);
         }
 
-        private static int CompareLiquidContents(ItemInfo left, ItemInfo right, bool descending)
+        internal static int CompareLiquidContents(ItemInfo left, ItemInfo right, bool descending)
         {
             int state = LiquidStateRank(left).CompareTo(LiquidStateRank(right));
             if (state != 0) return state;

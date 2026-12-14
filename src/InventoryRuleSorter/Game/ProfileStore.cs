@@ -14,7 +14,8 @@ internal static class ProfileStore
     private const string TagDirectory = "tags";
     private const string LegacyTagFileName = "definitions.json";
     private const string ScriptDirectory = "scripts";
-    private const string DefaultTagDirectory = "default-tags";
+    private const string DefaultTagDirectory = "defaults";
+    private const string EnabledFile = "enabled.json";
 
     internal static SortProfile Load(string directory)
     {
@@ -22,35 +23,17 @@ internal static class ProfileStore
             return Directory.Exists(directory) ? ReadRules(directory) : SortProfile.Empty;
     }
 
-    // Default tags ship next to the rules directory and share its reference namespace.
+    // The game also offers the embedded presets when the rule library is missing.
     internal static SortProfile LoadWithDefaults(string directory)
     {
         lock (typeof(ProfileStore))
-        {
-            string parent = new DirectoryInfo(directory).Parent?.FullName ?? ".";
-            return ReadRules(directory, Path.Combine(parent, DefaultTagDirectory));
-        }
+            return ReadRules(directory, includeDefaults: true);
     }
 
-    private static SortProfile ReadRules(string directory, string? defaults = null)
+    private static SortProfile ReadRules(string directory, bool includeDefaults = false)
     {
-        var rules = ReadRuleFiles(directory);
-        var player = ReadTagDirectory(Path.Combine(directory, TagDirectory), directory);
-        var tags = player.Select(entry => entry.Tag).ToList();
-        if (defaults != null)
-        {
-            var shipped = ReadTagDirectory(defaults, defaults)
-                .Where(entry => !entry.RetiredEmpty || BuiltInTags.Find(entry.Tag.Name) == null)
-                .ToArray();
-            var replacements = shipped.Where(entry => !entry.RetiredEmpty).Select(entry => entry.Tag)
-                .Concat(BuiltInTags.Definitions).ToLookup(tag => tag.Name, StringComparer.OrdinalIgnoreCase);
-            // Previous saves copied defaults into the player directory. Revive an empty retired
-            // copy when its replacement ships, preserving the slot and all intentional overrides.
-            for (int i = 0; i < player.Length; i++)
-                if (player[i].RetiredEmpty) tags[i] = replacements[tags[i].Name].FirstOrDefault() ?? tags[i];
-            var names = new HashSet<string>(tags.Select(tag => tag.Name), StringComparer.OrdinalIgnoreCase);
-            tags.AddRange(shipped.Select(entry => entry.Tag).Concat(BuiltInTags.Definitions).Where(tag => names.Add(tag.Name)));
-        }
+        var rules = ReadEnabledRules(directory);
+        var tags = ReadProfileTags(directory, includeDefaults);
         try
         {
             return new SortProfile(rules, tags);
@@ -62,13 +45,90 @@ internal static class ProfileStore
         }
     }
 
-    // Candidates can reference a player's active definitions; bind only when they enter a profile.
-    internal static IReadOnlyList<SortRule> ReadRuleFiles(string directory) => Directory.Exists(directory)
-        ? Directory.EnumerateFiles(directory, "*.json").OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-            .Select(ReadActiveRule).OfType<SortRule>().ToArray()
-        : Array.Empty<SortRule>();
+    private static List<CustomTag> ReadProfileTags(string directory, bool includeDefaults = false)
+    {
+        string tagDirectory = Path.Combine(directory, TagDirectory);
+        string defaults = Path.Combine(tagDirectory, DefaultTagDirectory);
+        var player = ReadTagDirectory(tagDirectory, directory);
+        var tags = player.Select(entry => entry.Tag).ToList();
+        // A copied library and rules.bak each own their defaults and their scripts.
+        if (includeDefaults || Directory.Exists(defaults))
+        {
+            var shipped = ReadTagDirectory(defaults, directory, isDefault: true)
+                .Where(entry => !entry.RetiredEmpty || BuiltInTags.Find(entry.Tag.Name) == null)
+                .ToArray();
+            var replacements = shipped.Where(entry => !entry.RetiredEmpty).Select(entry => entry.Tag)
+                .Concat(BuiltInTags.Definitions).ToLookup(tag => tag.Name, StringComparer.OrdinalIgnoreCase);
+            // Previous saves copied defaults into the player directory. Revive an empty retired
+            // copy when its replacement ships, preserving the slot and all intentional overrides.
+            for (int i = 0; i < player.Length; i++)
+                if (player[i].RetiredEmpty) tags[i] = replacements[tags[i].Name].FirstOrDefault() ?? tags[i];
+            var keys = new HashSet<string>(tags.Select(tag => tag.Reference), StringComparer.OrdinalIgnoreCase);
+            var names = new HashSet<string>(tags.Select(tag => tag.Name), StringComparer.OrdinalIgnoreCase);
+            foreach (var tag in shipped.Select(entry => entry.Tag).Concat(BuiltInTags.Definitions))
+            {
+                if (keys.Contains(tag.Reference) || (BuiltInTags.Find(tag.Reference) == null && names.Contains(tag.Name))) continue;
+                keys.Add(tag.Reference);
+                names.Add(tag.Name);
+                tags.Add(tag);
+            }
+        }
+        return tags;
+    }
 
-    private static JObject ReadObject(string path)
+    private static bool IsDefinition(string path) => !CustomNames.IsCatalog(path) &&
+        !string.Equals(Path.GetFileName(path), EnabledFile, StringComparison.OrdinalIgnoreCase);
+
+    private static IReadOnlyList<SortRule> ReadEnabledRules(string directory)
+    {
+        string path = Path.Combine(directory, EnabledFile);
+        if (!File.Exists(path)) return ReadRuleFiles(directory);
+        JObject document;
+        try { document = ReadObject(path); }
+        catch (JsonException error) { throw new InvalidDataException($"Invalid rule list '{path}': {error.Message}", error); }
+        if (document.Count != 1 || document["enabled"] is not JArray entries)
+            throw new InvalidDataException($"'{path}' requires an enabled array of rule filenames.");
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<SortRule>();
+        foreach (var entry in entries)
+        {
+            if (entry is not JValue { Value: string name } || name.Length <= 5 ||
+                !name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || !IsDefinition(name) ||
+                name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0 || !seen.Add(name))
+                throw new InvalidDataException($"Invalid or duplicate rule filename '{entry}' in '{path}'.");
+            string rulePath = Path.Combine(directory, name);
+            if (!File.Exists(rulePath)) throw new InvalidDataException($"Missing rule '{name}' in '{path}'.");
+            if (ReadActiveRule(rulePath, legacyOrder: false).Rule is { } rule) result.Add(rule);
+        }
+        return result;
+    }
+
+    // The editor lists the entire library. A broken inactive rule must not hide other choices.
+    internal static IReadOnlyList<SortRule> ReadRuleFiles(string directory, Action<string>? warn = null)
+    {
+        if (!Directory.Exists(directory)) return Array.Empty<SortRule>();
+        bool legacy = !File.Exists(Path.Combine(directory, EnabledFile));
+        var files = new List<(SortRule Rule, int? Order)>();
+        foreach (string path in Directory.EnumerateFiles(directory, "*.json").Where(IsDefinition))
+        {
+            try
+            {
+                var (rule, order) = ReadActiveRule(path, legacy);
+                if (rule != null) files.Add((rule, order));
+            }
+            catch (Exception ex) when (warn != null && ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                warn(ex.Message);
+            }
+        }
+        return files.OrderBy(file => !file.Order.HasValue).ThenBy(file => file.Order)
+            .ThenBy(file => file.Rule.SourcePath, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(file => file.Rule.SourcePath, StringComparer.Ordinal)
+            .Select(file => file.Rule).ToArray();
+    }
+
+    internal static JObject ReadObject(string path)
     {
         using var stream = File.OpenText(path);
         using var reader = new JsonTextReader(stream) { DateParseHandling = DateParseHandling.None };
@@ -78,7 +138,7 @@ internal static class ProfileStore
         return document;
     }
 
-    private static (CustomTag Tag, bool RetiredEmpty)[] ReadTagDirectory(string tagDirectory, string scriptRoot)
+    private static (CustomTag Tag, bool RetiredEmpty)[] ReadTagDirectory(string tagDirectory, string scriptRoot, bool isDefault = false)
     {
         if (!Directory.Exists(tagDirectory)) return Array.Empty<(CustomTag, bool)>();
         var tags = new List<(CustomTag, bool)>();
@@ -88,7 +148,7 @@ internal static class ProfileStore
             try
             {
                 foreach (var property in ReadObject(legacy).Properties())
-                    tags.Add(ParseTag(property.Name, property.Value, scriptRoot));
+                    tags.Add(ParseTag(property.Name, property.Value, scriptRoot, isDefault));
             }
             catch (Exception error) when (error is JsonException || error is InvalidDataException || error is ArgumentException)
             {
@@ -100,7 +160,7 @@ internal static class ProfileStore
             if (string.Equals(Path.GetFileName(path), LegacyTagFileName, StringComparison.OrdinalIgnoreCase)) continue;
             try
             {
-                tags.Add(ReadTagFile(path, scriptRoot));
+                tags.Add(ReadTagFile(path, scriptRoot, isDefault));
             }
             catch (Exception error) when (error is JsonException || error is InvalidDataException || error is ArgumentException)
             {
@@ -113,46 +173,97 @@ internal static class ProfileStore
     // A per-tag file is either { "name": ..., "itemIds": [...], "scriptFile": ... } or the
     // legacy single-entry object { "工具": [...] }. The tag name is never inferred from a stem
     // that was sanitized for the filesystem.
-    private static (CustomTag, bool) ReadTagFile(string path, string scriptRoot)
+    private static (CustomTag, bool) ReadTagFile(string path, string scriptRoot, bool isDefault)
     {
         var document = ReadObject(path);
         if (document.Property("name") is JProperty nameProperty)
         {
             if (nameProperty.Value is not JValue { Value: string name } || string.IsNullOrWhiteSpace(name))
                 throw new InvalidDataException("A custom tag file requires a nonblank name string.");
-            return ParseTagDefinition(name, document, scriptRoot);
+            string? reference = null;
+            if (isDefault &&
+                document["scriptFile"] is JValue { Value: string file } &&
+                (file.StartsWith(BuiltInTags.ScriptPrefix, StringComparison.Ordinal) || file.StartsWith(BuiltInTags.CandidatePrefix, StringComparison.Ordinal) ||
+                 file.StartsWith(BuiltInTags.LegacyPrefix, StringComparison.Ordinal)))
+            {
+                reference = BuiltInTags.LegacyPath(file) ?? file;
+                document["scriptFile"] = reference;
+            }
+            else if (!isDefault)
+            {
+                reference = BuiltInTags.LegacyPath(name.Trim()) ?? "./rules/tags/" + Path.GetFileName(path);
+                if (document.Property("overrides") is JProperty origin)
+                {
+                    if (origin.Value is not JValue { Value: string key } || BuiltInTags.Find(key) is not { } original ||
+                        (key != original.Reference && !key.StartsWith(BuiltInTags.LegacyPrefix, StringComparison.Ordinal) &&
+                         !key.StartsWith(BuiltInTags.CandidatePrefix, StringComparison.Ordinal)))
+                        throw new InvalidDataException($"Unknown built-in tag path '{origin.Value}'.");
+                    reference = original.Reference;
+                    origin.Remove();
+                }
+            }
+            if (reference != null && BuiltInTags.MatchesLegacy(reference, name.Trim()))
+                name = BuiltInTags.Find(reference)!.Name;
+            return ParseTagDefinition(name, document, scriptRoot, reference, isDefault);
         }
         if (document.Count == 1)
         {
             var entry = document.Properties().First();
             if (string.IsNullOrWhiteSpace(entry.Name))
                 throw new InvalidDataException("A custom tag entry needs a nonblank name.");
-            return ParseTag(entry.Name, entry.Value, scriptRoot);
+            return ParseTag(entry.Name, entry.Value, scriptRoot, isDefault);
         }
         throw new InvalidDataException("A custom tag file needs a name and definition, or exactly one tag entry.");
     }
 
-    private static (CustomTag, bool) ParseTag(string name, JToken value, string scriptRoot)
+    private static (CustomTag, bool) ParseTag(string name, JToken value, string scriptRoot, bool isDefault)
     {
-        if (value is JArray staticIds) return (new CustomTag(name, ParseItemIds(name, staticIds)), false);
+        if (value is JArray staticIds) return (new CustomTag(name, ParseItemIds(name, staticIds), null, null, isDefault), false);
         if (value is not JObject definition)
             throw new InvalidDataException($"Custom tag '{name}' must be an item ID array or a definition object.");
-        return ParseTagDefinition(name, definition, scriptRoot);
+        return ParseTagDefinition(name, definition, scriptRoot, externalDefault: isDefault);
     }
 
-    private static (CustomTag, bool) ParseTagDefinition(string name, JObject definition, string scriptRoot)
+    private static (CustomTag, bool) ParseTagDefinition(string name, JObject definition, string scriptRoot,
+        string? reference = null, bool externalDefault = false)
     {
         foreach (var field in definition.Properties())
-            if (field.Name is not ("name" or "itemIds" or "script" or "scriptFile"))
+            if (field.Name is not ("name" or "kind" or "itemIds" or "script" or "scriptFile"))
                 throw new InvalidDataException($"Unknown field '{field.Name}' in custom tag '{name}'.");
+        if (definition["kind"] is JToken kind)
+        {
+            if (kind is not JValue { Value: "VisualSimilarity" } || definition.Property("itemIds") != null)
+                throw new InvalidDataException($"Custom tag '{name}' supports only kind VisualSimilarity without itemIds.");
+            string source = ReadScript(definition, $"Visual tag '{name}'", scriptRoot)
+                ?? throw new InvalidDataException($"Visual tag '{name}' needs script or scriptFile.");
+            var builtIn = BuiltInTags.Find(reference ?? name);
+            if (builtIn?.VisualScript == source && (builtIn.Name == name ||
+                (builtIn.Reference == BuiltInTags.VisualPath && name == BuiltInTags.LegacyVisual)))
+                return (builtIn, false);
+            try { return (CustomTag.Visual(name, source, reference, externalDefault), false); }
+            catch (FormatException ex) { throw new InvalidDataException($"Visual tag '{name}': {ex.Message}", ex); }
+        }
         var itemIds = definition["itemIds"] is JToken ids ? ParseItemIds(name, ids) : Array.Empty<string>();
-        var tag = new CustomTag(name, itemIds, ParseCondition(definition, $"Custom tag '{name}'", scriptRoot));
+        var condition = ParseCondition(definition, $"Custom tag '{name}'", scriptRoot);
+        var tag = new CustomTag(name, itemIds, condition, reference, externalDefault);
+        if (condition != null && tag.ItemIds.Count == 0 && BuiltInTags.Find(tag.Reference) is { } original &&
+            (original.Name == name || (original.Reference == BuiltInTags.VisualPath &&
+                name == BuiltInTags.LegacyVisual)) && original.Condition?.Script == condition.Script)
+            return (original, false);
         bool retiredEmpty = tag.Condition == null && tag.ItemIds.Count == 0 &&
             (definition.Property("script") != null || definition.Property("scriptFile") != null);
         return (tag, retiredEmpty);
     }
 
     private static DynamicTagCondition? ParseCondition(JObject definition, string owner, string directory)
+    {
+        string? source = ReadScript(definition, owner, directory);
+        if (source == null) return null;
+        if (definition["scriptFile"] is JToken file) owner += $" ('{file}')";
+        return CompileCondition(source, owner);
+    }
+
+    private static string? ReadScript(JObject definition, string owner, string directory)
     {
         var inline = definition.Property("script");
         var file = definition.Property("scriptFile");
@@ -162,23 +273,37 @@ internal static class ProfileStore
         {
             if (inline.Value is not JValue { Value: string script } || string.IsNullOrWhiteSpace(script))
                 throw new InvalidDataException($"{owner} requires a nonblank script string.");
-            return CompileCondition(script, owner);
+            return script;
         }
         if (file == null) return null;
         if (file.Value is not JValue { Value: string relative })
             throw new InvalidDataException($"{owner} requires a nonblank scriptFile path.");
-        string source = ReadScriptFile(relative, owner, directory);
-        return CompileCondition(source, $"{owner} ('{relative}')");
+        return ReadScriptFile(relative, owner, directory);
     }
 
-    // Script paths are relative to the rule directory (the directory containing the rule JSON),
-    // and may only point inside it. A player can move a script next to its rule, while a
-    // malformed file cannot escape the rule pack.
+    // Only an explicit shared path can leave the rule folder. Legacy scripts/ stays local.
     private static string ReadScriptFile(string? relative, string owner, string directory)
     {
         if (string.IsNullOrWhiteSpace(relative))
             throw new InvalidDataException($"{owner} requires a nonblank scriptFile path.");
         string root = Path.GetFullPath(directory);
+        string? prefix = relative.StartsWith(BuiltInTags.ScriptPrefix, StringComparison.Ordinal) ? BuiltInTags.ScriptPrefix :
+            relative.StartsWith(BuiltInTags.CandidatePrefix, StringComparison.Ordinal) ? BuiltInTags.CandidatePrefix : null;
+        if (prefix != null)
+        {
+            string name = relative.Substring(prefix.Length);
+            if (name.Length <= 3 || name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0 ||
+                !name.EndsWith(".js", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"{owner}: invalid shared script path '{relative}'.");
+            // Resolve a saved backup against its own scripts, not the current profile.
+            root = Path.Combine(root, ScriptDirectory);
+            if (prefix != BuiltInTags.ScriptPrefix && !File.Exists(Path.Combine(root, name)))
+            {
+                string parent = Directory.GetParent(directory)?.FullName ?? throw new InvalidDataException("Missing script pack root.");
+                root = Path.GetFullPath(Path.Combine(parent, prefix));
+            }
+            relative = name;
+        }
         string full;
         try { full = Path.GetFullPath(Path.Combine(root, relative)); }
         catch (Exception error) when (error is ArgumentException || error is NotSupportedException || error is PathTooLongException)
@@ -229,11 +354,52 @@ internal static class ProfileStore
         if (string.Equals(stem, Path.GetFileNameWithoutExtension(LegacyTagFileName), StringComparison.OrdinalIgnoreCase) ||
             IsReservedFileName(stem))
             stem = "tag-" + stem;
+        return UniqueStem(stem, used) + ".json";
+    }
+
+    private static string UniqueStem(string stem, HashSet<string> used)
+    {
         string candidate = stem;
         int suffix = 2;
         while (!used.Add(candidate))
             candidate = stem + "-" + suffix++.ToString(CultureInfo.InvariantCulture);
-        return candidate + ".json";
+        return candidate;
+    }
+
+    // Keep readable names, including localized words, without path separators, trailing dots
+    // or other characters that Windows forbids. A kind-based fallback also migrates old numeric names.
+    private static string SemanticStem(string? name, string fallback)
+    {
+        const int maxLength = 60;
+        var builder = new StringBuilder();
+        bool hasLetter = false;
+        if (name != null)
+        {
+            for (int i = 0; i < name.Length && builder.Length < maxLength; i++)
+            {
+                char character = name[i];
+                if (!char.IsLetterOrDigit(character))
+                {
+                    if (builder.Length > 0 && builder[builder.Length - 1] != '-') builder.Append('-');
+                    continue;
+                }
+                if (i > 0 && char.IsLower(name[i - 1]) && char.IsUpper(character))
+                {
+                    if (builder.Length + 1 == maxLength) break;
+                    builder.Append('-');
+                }
+                builder.Append(char.ToLowerInvariant(character));
+                hasLetter |= char.IsLetter(character);
+            }
+        }
+        string stem = hasLetter ? builder.ToString().TrimEnd('-') : fallback;
+        return IsReservedFileName(stem) ? fallback + "-" + stem : stem;
+    }
+
+    private static string RuleStem(SortRule rule)
+    {
+        string kind = SemanticStem(rule.Kind.ToString(), "rule");
+        return SorterText.IsPreset(rule) ? kind : SemanticStem(rule.DisplayName, kind);
     }
 
     private static bool IsReservedFileName(string stem)
@@ -249,31 +415,56 @@ internal static class ProfileStore
     private static JObject SerializeTag(CustomTag tag, string? scriptFile)
     {
         var document = new JObject { ["name"] = tag.Name };
+        if (BuiltInTags.Find(tag.Reference) is { } original) document["overrides"] = original.Reference;
+        if (tag.Distance != null) document["kind"] = nameof(RuleKind.VisualSimilarity);
         if (tag.ItemIds.Count > 0) document["itemIds"] = new JArray(tag.ItemIds);
         if (scriptFile != null) document["scriptFile"] = scriptFile;
         return document;
     }
 
-    internal static SortRule ReadRule(string path) => ReadActiveRule(path) ??
-        throw new InvalidDataException($"Sort rule '{path}' uses only retired JavaScript.");
+    internal static SortRule ReadRule(string path)
+    {
+        var rule = ReadActiveRule(path).Rule ?? throw new InvalidDataException($"Sort rule '{path}' uses only retired JavaScript.");
+        if (rule.VisualTagName == null) return rule;
+        string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        try { return rule.BindVisualTag(ReadProfileTags(directory)); }
+        catch (ArgumentException ex) { throw new InvalidDataException($"Invalid sort rule '{path}': {ex.Message}", ex); }
+    }
 
-    private static SortRule? ReadActiveRule(string path)
+    private static (SortRule? Rule, int? Order) ReadActiveRule(string path, bool legacyOrder = true)
     {
         string full = Path.GetFullPath(path);
         string directory = Path.GetDirectoryName(full) ?? ".";
         try
         {
-            var document = ReadObject(full).ToObject<RuleDocument>(JsonSerializer.Create(new JsonSerializerSettings
+            var document = ReadObject(full);
+            int? order = legacyOrder ? ReadRuleOrder(document) : null;
+            if (document.Property("customTag", StringComparison.OrdinalIgnoreCase) is JProperty reference &&
+                (reference.Value is not JValue { Value: string key } || string.IsNullOrWhiteSpace(key)))
+                throw new InvalidDataException("customTag requires a nonblank tag reference.");
+            var rule = document.ToObject<RuleDocument>(JsonSerializer.Create(new JsonSerializerSettings
             {
                 DateParseHandling = DateParseHandling.None,
                 TypeNameHandling = TypeNameHandling.None,
             }));
-            return ParseRule(document, Path.GetFileNameWithoutExtension(full), directory);
+            var parsed = ParseRule(rule, Path.GetFileNameWithoutExtension(full), directory);
+            if (parsed != null) parsed.SourcePath = full;
+            return (parsed, order);
         }
         catch (Exception error) when (error is JsonException || error is InvalidDataException)
         {
             throw new InvalidDataException($"Invalid sort rule '{path}': {error.Message}", error);
         }
+    }
+
+    private static int? ReadRuleOrder(JObject document)
+    {
+        var property = document.Property("order");
+        if (property == null) return null;
+        // JsonTextReader represents JSON integers as Int64, or BigInteger beyond that range.
+        if (property.Value is JValue { Type: JTokenType.Integer, Value: long value } && value >= int.MinValue && value <= int.MaxValue)
+            return (int)value;
+        throw new InvalidDataException("The order field must be a signed 32-bit JSON integer.");
     }
 
     private static SortRule? ParseRule(RuleDocument? rule, string? fallbackName, string directory)
@@ -282,6 +473,8 @@ internal static class ProfileStore
             !string.Equals(kind.ToString(), rule.Kind, StringComparison.OrdinalIgnoreCase) || !Enum.IsDefined(typeof(RuleKind), kind))
             throw new InvalidDataException($"Unknown sort rule '{rule?.Kind}'.");
         string? name = string.IsNullOrWhiteSpace(rule.Name) ? fallbackName : rule.Name;
+        if (rule.CustomTag != null && kind != RuleKind.VisualSimilarity)
+            throw new InvalidDataException("A top-level customTag requires kind VisualSimilarity.");
         if (kind == RuleKind.Group)
         {
             if (rule.OrderedValues is { Length: > 0 }) throw new InvalidDataException("Use groups for a Group rule.");
@@ -304,7 +497,13 @@ internal static class ProfileStore
     private static SortRule? ParseVisualSimilarity(RuleDocument rule, string? name, string directory)
     {
         if (rule.Groups != null || rule.OrderedValues is { Length: > 0 })
-            throw new InvalidDataException("VisualSimilarity accepts only descending, name and script or scriptFile.");
+            throw new InvalidDataException("VisualSimilarity cannot use groups or orderedValues.");
+        if (rule.CustomTag != null)
+        {
+            if (rule.Script != null || rule.ScriptFile != null)
+                throw new InvalidDataException("VisualSimilarity cannot combine customTag with script or scriptFile.");
+            return SortRule.FromVisualTag(rule.CustomTag.Trim(), rule.Descending, name);
+        }
         if (rule.Script != null && rule.ScriptFile != null)
             throw new InvalidDataException("VisualSimilarity cannot use both script and scriptFile.");
         string script = rule.Script != null
@@ -360,13 +559,14 @@ internal static class ProfileStore
         return new RuleGroup(name, match);
     }
 
-    private static JObject SerializeGroup(RuleGroup group, string? scriptFile)
+    private static JObject SerializeGroup(RuleGroup group, string? scriptFile, Func<string, string> tagReference)
     {
         var document = new JObject { ["name"] = group.Name };
         if (group.Condition != null)
             document["scriptFile"] = scriptFile;
         else
-            document["match"] = new JObject(group.Match.Select(pair => new JProperty(pair.Key.ToString(), new JArray(pair.Value))));
+            document["match"] = new JObject(group.Match.Select(pair => new JProperty(pair.Key.ToString(),
+                new JArray(pair.Key == RuleMatchField.CustomTag ? pair.Value.Select(tagReference) : pair.Value))));
         return document;
     }
 
@@ -375,54 +575,90 @@ internal static class ProfileStore
         lock (typeof(ProfileStore))
         {
             directory = Path.GetFullPath(directory);
-            if (Directory.GetParent(directory) == null) throw new IOException("A rule directory needs a parent for its backup.");
             directory = directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (Directory.GetParent(directory) == null) throw new IOException("A rule directory needs a parent for its backup.");
             string backup = directory + ".bak";
             string staging = directory + ".tmp-" + Guid.NewGuid().ToString("N");
             Directory.CreateDirectory(staging);
             try
             {
+                // The directory is a library, not just the active profile. Only rebuild player tags.
+                if (Directory.Exists(directory)) CopyFiles(directory, staging, skipTagDefinitions: true);
                 string scriptDirectory = Path.Combine(staging, ScriptDirectory);
-                int digits = Math.Max(4, profile.Rules.Count.ToString(CultureInfo.InvariantCulture).Length);
-                int nextPosition = 1;
+                var usedRules = new HashSet<string>(Directory.EnumerateFiles(staging, "*.json")
+                    .Select(path => Path.GetFileNameWithoutExtension(path)), StringComparer.OrdinalIgnoreCase)
+                {
+                    Path.GetFileNameWithoutExtension(EnabledFile), Path.GetFileNameWithoutExtension(CustomNames.FileName)
+                };
+                var enabled = new JArray();
+                var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var savedRules = new List<(SortRule Rule, string Path)>();
+                var usedScripts = new HashSet<string>(BuiltInTags.Definitions.Select(tag => Path.GetFileNameWithoutExtension(tag.Reference)), StringComparer.OrdinalIgnoreCase);
+                var savedTags = profile.CustomTags.Where(tag => !tag.ExternalDefault && !ReferenceEquals(tag, BuiltInTags.Find(tag.Reference))).ToArray();
+                var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var files = new Dictionary<CustomTag, string>();
+                var references = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                // Reserve existing filenames before deriving any new ones, including after a rename.
+                bool HasFile(CustomTag tag) => tag.Reference != tag.Name && tag.Reference.StartsWith("./rules/tags/", StringComparison.Ordinal)
+                    && tag.Reference.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+                foreach (var tag in savedTags.OrderByDescending(HasFile))
+                {
+                    string file = HasFile(tag) ? Path.GetFileName(tag.Reference) : TagFileName(tag.Name, usedNames);
+                    usedNames.Add(Path.GetFileNameWithoutExtension(file));
+                    files.Add(tag, file);
+                    string key = BuiltInTags.Find(tag.Reference)?.Reference ?? "./rules/tags/" + file;
+                    references[tag.Name] = references[tag.Reference] = key;
+                }
+                foreach (var tag in profile.CustomTags.Where(tag => !files.ContainsKey(tag))) references.TryAdd(tag.Name, tag.Reference);
+                string TagReference(string key) => references.TryGetValue(key, out var path) ? path : BuiltInTags.LegacyPath(key) ?? key;
                 foreach (var rule in profile.Rules)
                 {
-                    if (rule.Kind == RuleKind.VisualSimilarity && rule.Script != null && LegacyRuleSource.IsRetired(rule.Script)) continue;
-                    string position = nextPosition.ToString("D" + digits, CultureInfo.InvariantCulture);
+                    if (rule.VisualTagName == null && rule.Script != null && LegacyRuleSource.IsRetired(rule.Script)) continue;
+                    var activeGroups = rule.Groups.Where(group => group.Condition is not { UsesItemSnapshot: false }).ToArray();
+                    if (rule.Kind == RuleKind.Group && activeGroups.Length == 0) continue;
+
+                    string? sourcePath = rule.SourcePath;
+                    bool reuse = sourcePath != null && string.Equals(Path.GetDirectoryName(sourcePath), directory, StringComparison.OrdinalIgnoreCase) &&
+                        IsDefinition(sourcePath) && File.Exists(sourcePath) && claimed.Add(sourcePath);
+                    string stem = reuse ? Path.GetFileNameWithoutExtension(sourcePath!) : UniqueStem(RuleStem(rule), usedRules);
                     var groups = new JArray();
-                    foreach (var group in rule.Groups)
+                    foreach (var group in activeGroups)
                     {
-                        if (group.Condition is { UsesItemSnapshot: false }) continue;
-                        groups.Add(SerializeGroup(group, group.Condition == null ? null : WriteScript(scriptDirectory, $"{position}-{groups.Count + 1}.js", group.Condition.Script)));
+                        string? groupScript = group.Condition == null ? null : WriteScript(scriptDirectory,
+                            stem + "-" + SemanticStem(group.Name, "group"), group.Condition.Script, usedScripts);
+                        groups.Add(SerializeGroup(group, groupScript, TagReference));
                     }
-                    if (rule.Kind == RuleKind.Group && groups.Count == 0) continue;
-                    nextPosition++;
-                    string? scriptFile = rule.Script == null ? null
-                        : WriteScript(scriptDirectory, $"{position}.js", rule.Script);
-                    var document = new RuleDocument
+                    string? scriptFile = rule.VisualTagName != null || rule.Script == null ? null : WriteScript(scriptDirectory, stem, rule.Script, usedScripts);
+                    var document = JObject.FromObject(new RuleDocument
                     {
-                        Name = rule.DisplayName ?? rule.Kind.ToString(),
+                        Name = SorterText.IsPreset(rule) && rule.Kind != RuleKind.Group ? "rule.name." + rule.Kind : rule.DisplayName ?? rule.Kind.ToString(),
                         Kind = rule.Kind.ToString(),
                         Descending = rule.Descending,
                         OrderedValues = rule.OrderedValues.Count > 0 ? rule.OrderedValues.ToArray() : null,
                         Groups = groups.Count == 0 ? null : groups,
+                        CustomTag = rule.VisualTagReference is string key ? TagReference(key) : null,
                         ScriptFile = scriptFile,
-                    };
-                    File.WriteAllText(Path.Combine(staging, $"{position}.json"), JsonConvert.SerializeObject(document, Formatting.Indented) + Environment.NewLine);
+                    });
+                    string fileName = reuse ? Path.GetFileName(sourcePath!) : stem + ".json";
+                    string json = document.ToString(Formatting.Indented) + Environment.NewLine;
+                    string target = Path.Combine(directory, fileName);
+                    claimed.Add(target);
+                    enabled.Add(fileName);
+                    savedRules.Add((rule, target));
+                    File.WriteAllText(Path.Combine(staging, fileName), json);
                 }
+                var manifest = new JObject { ["enabled"] = enabled };
+                File.WriteAllText(Path.Combine(staging, EnabledFile), manifest.ToString(Formatting.Indented) + Environment.NewLine);
 
-                var savedTags = profile.CustomTags.Where(tag => !ReferenceEquals(tag, BuiltInTags.Find(tag.Name))).ToArray();
                 if (savedTags.Length > 0)
                 {
                     string tagDirectory = Path.Combine(staging, TagDirectory);
                     Directory.CreateDirectory(tagDirectory);
-                    var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    for (int i = 0; i < savedTags.Length; i++)
+                    foreach (var tag in savedTags)
                     {
-                        var tag = savedTags[i];
-                        string? scriptFile = tag.Condition is { UsesItemSnapshot: true } condition
-                            ? WriteScript(scriptDirectory, $"tag-{i + 1:D4}.js", condition.Script) : null;
-                        string name = TagFileName(tag.Name, usedNames);
+                        string? source = tag.VisualScript ?? (tag.Condition is { UsesItemSnapshot: true } condition ? condition.Script : null);
+                        string? scriptFile = source == null ? null : WriteScript(scriptDirectory, "tag-" + SemanticStem(tag.Name, "condition"), source, usedScripts);
+                        string name = files[tag];
                         File.WriteAllText(Path.Combine(tagDirectory, name), SerializeTag(tag, scriptFile).ToString(Formatting.Indented) + Environment.NewLine);
                     }
                 }
@@ -446,6 +682,7 @@ internal static class ProfileStore
                     }
                 }
                 else Directory.Move(staging, directory);
+                foreach (var saved in savedRules) saved.Rule.SourcePath ??= saved.Path;
             }
             finally
             {
@@ -454,12 +691,27 @@ internal static class ProfileStore
         }
     }
 
-    // Scripts live beside the rules so one rule can be edited without rewriting any other file.
-    private static string WriteScript(string directory, string name, string script)
+    // Never overwrite a candidate, a hand-edited file or a script still used by rules.bak.
+    // Reuse the same version on an unchanged save, and allocate a new name for an edit.
+    private static string WriteScript(string directory, string stem, string script, HashSet<string> used)
     {
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, name), script);
-        return ScriptDirectory + "/" + name;
+        while (true)
+        {
+            string name = UniqueStem(stem, used) + ".js";
+            string path = Path.Combine(directory, name);
+            if (File.Exists(path))
+            {
+                if (File.ReadAllText(path) != script) continue;
+            }
+            else
+            {
+                using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                using var writer = new StreamWriter(output);
+                writer.Write(script);
+            }
+            return BuiltInTags.ScriptPrefix + name;
+        }
     }
 
     // Fallback for a directory rename blocked by a browser or indexer: replace the known files
@@ -472,11 +724,13 @@ internal static class ProfileStore
         RemoveStaleFiles(staging, directory, ScriptDirectory, "*.js");
     }
 
-    private static void CopyFiles(string from, string to)
+    private static void CopyFiles(string from, string to, bool skipTagDefinitions = false)
     {
         Directory.CreateDirectory(to);
         foreach (string source in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
+            if (skipTagDefinitions && string.Equals(Path.GetDirectoryName(source), Path.Combine(from, TagDirectory), StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Path.GetExtension(source), ".json", StringComparison.OrdinalIgnoreCase)) continue;
             string target = Path.Combine(to, Path.GetRelativePath(from, source));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(source, target, overwrite: true);
@@ -509,6 +763,8 @@ internal static class ProfileStore
         public string[]? OrderedValues { get; set; }
         [JsonProperty("groups", NullValueHandling = NullValueHandling.Ignore)]
         public JToken? Groups { get; set; }
+        [JsonProperty("customTag", NullValueHandling = NullValueHandling.Ignore)]
+        public string? CustomTag { get; set; }
         [JsonProperty("script", NullValueHandling = NullValueHandling.Ignore)]
         public string? Script { get; set; }
         [JsonProperty("scriptFile", NullValueHandling = NullValueHandling.Ignore)]

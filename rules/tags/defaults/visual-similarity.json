@@ -1,0 +1,5 @@
+{
+  "name": "tag.name.visual-similarity",
+  "kind": "VisualSimilarity",
+  "scriptFile": "./rules/scripts/visual-similarity.js"
+}

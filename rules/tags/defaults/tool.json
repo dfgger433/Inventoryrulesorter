@@ -1,0 +1,4 @@
+{
+  "name": "tag.name.tool",
+  "scriptFile": "./rules/scripts/tool.js"
+}

@@ -127,21 +127,25 @@ namespace InventoryRuleSorter
 
         internal SortRule BindVisualTag(List<CustomTag> tags)
         {
-            if (VisualTagName == null) return this;
-            var source = tags.Find(tag => StringComparer.OrdinalIgnoreCase.Equals(tag.Name, VisualTagName));
+            if (VisualTagReference is not string reference) return this;
+            var source = tags.Find(tag => tag.MatchesKey(reference));
+            // Programmatic callers can replace a loaded tag with a name-only definition.
+            if (source == null && visualTag != null)
+                source = tags.Find(tag => tag.Reference == tag.Name && tag.MatchesKey(visualTag.Name));
             if (source == null)
             {
                 // A standalone LoadRuleFile result must bring its definition into a new profile, too.
-                source = visualTag ?? BuiltInTags.Find(VisualTagName);
+                source = visualTag ?? BuiltInTags.Find(reference);
                 if (source != null) tags.Add(source);
             }
             if (source?.Distance == null)
-                throw new ArgumentException($"VisualSimilarity '{DisplayName}' requires a visual custom tag named '{VisualTagName}'.");
+                throw new ArgumentException($"VisualSimilarity '{DisplayName}' requires a visual custom tag at '{reference}'.");
             return ReferenceEquals(source, visualTag) ? this : new SortRule(Kind, Descending, null, DisplayName, null,
-                visualTagName: VisualTagName, visualTag: source);
+                visualTagName: source.Name, visualTag: source) { SourcePath = SourcePath };
         }
 
         private readonly CustomTag? visualTag;
+        internal string? VisualTagReference => visualTag?.Reference ?? VisualTagName;
         internal string? VisualTagName { get; }
 
         /// <summary>Gets the resolved visual similarity script, or null for other rules.</summary>
@@ -199,7 +203,10 @@ namespace InventoryRuleSorter
 
         internal bool UsesIdRanks => Kind is RuleKind.IdCluster or RuleKind.IdSimilarity;
 
-        internal SortRule WithDirection(bool descending) => new SortRule(Kind, descending, OrderedValues, DisplayName, Groups, Script, VisualTagName, visualTag);
+        // Keep the definition's identity across editor operations, even when its label changes.
+        internal string? SourcePath { get; set; }
+
+        internal SortRule WithDirection(bool descending) => new SortRule(Kind, descending, OrderedValues, DisplayName, Groups, Script, VisualTagName, visualTag) { SourcePath = SourcePath };
 
         internal int GroupRank(ItemInfo item, SortProfile profile)
         {

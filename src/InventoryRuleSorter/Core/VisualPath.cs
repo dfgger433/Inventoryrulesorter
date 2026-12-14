@@ -11,11 +11,19 @@ internal static class VisualPath
     private const int ExactLimit = 10;
 
     internal static void Rank(List<ItemInfo> items, SimilarityScript script, SortProfile profile,
-        Dictionary<ItemInfo, (VisualClassification Group, int Path)> ranks)
+        Dictionary<ItemInfo, (VisualClassification Group, int Path)> ranks, bool descending)
     {
         // A scorer can only see pairs within one hard group of this prefix tie.
         foreach (var group in items.Distinct().GroupBy(item => VisualClassification.From(item, script, profile)))
+        {
             RankGroup(group, script, ranks);
+            if (group.Count() > 1 && group.Key.UsesRecipeOrder && script.HasItemClassifier)
+            {
+                var visual = group.OrderBy(item => ranks[item].Path).ThenBy(item => item.Id, StringComparer.Ordinal);
+                var ordered = RecipeOrder.Rank(visual, descending, group.Key.UsesMaterialFamilies);
+                foreach (var item in group) ranks[item] = (group.Key, ordered[item.Id]);
+            }
+        }
     }
 
     private static void RankGroup(IGrouping<VisualClassification, ItemInfo> group, SimilarityScript script,

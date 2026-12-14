@@ -1,0 +1,6 @@
+{
+  "name": "rule.name.VisualSimilarity",
+  "kind": "VisualSimilarity",
+  "descending": false,
+  "customTag": "./rules/scripts/visual-similarity.js"
+}

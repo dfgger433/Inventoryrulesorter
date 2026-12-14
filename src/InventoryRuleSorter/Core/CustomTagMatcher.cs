@@ -16,18 +16,45 @@ internal sealed class CustomTagMatcher
 
     internal CustomTagMatcher(SortProfile profile)
     {
-        foreach (var tag in profile.CustomTags)
-            if (!tags.TryAdd(tag.Name, new Plan($"custom:{tag.Name}", tag)))
-                throw new ArgumentException($"Duplicate custom tag '{tag.Name}'.");
+        // The path and legacy label must share a single dependency node and snapshot cache.
+        var plans = new List<Plan>();
+        void Register(CustomTag tag)
+        {
+            var plan = new Plan($"custom:{tag.Name}", tag);
+            void Alias(string key)
+            {
+                if (!tags.TryAdd(key, plan) && tags[key] != plan)
+                    throw new ArgumentException($"Duplicate custom tag '{key}'.");
+            }
+            if (BuiltInTags.Find(tag.Reference) == null) Alias(tag.Name);
+            Alias(tag.Reference);
+            if (tag.Reference.StartsWith(BuiltInTags.ScriptPrefix, StringComparison.Ordinal))
+            {
+                Alias(BuiltInTags.LegacyPrefix + tag.Reference.Substring(BuiltInTags.ScriptPrefix.Length));
+                Alias(BuiltInTags.CandidatePrefix + tag.Reference.Substring(BuiltInTags.ScriptPrefix.Length));
+            }
+            plans.Add(plan);
+        }
+        foreach (var tag in profile.CustomTags) Register(tag);
         foreach (var tag in BuiltInTags.Definitions)
-            if (!tags.ContainsKey(tag.Name)) tags.Add(tag.Name, new Plan($"custom:{tag.Name}", tag));
+            if (!tags.ContainsKey(tag.Reference)) Register(tag);
+        foreach (var plan in plans)
+        {
+            var tag = plan.Tag!;
+            if (BuiltInTags.Find(tag.Reference) is not { } original) continue;
+            // An existing player tag can already have a newly introduced stock label.
+            tags.TryAdd(tag.Name, plan);
+            tags.TryAdd(original.Name, plan);
+            tags.TryAdd(BuiltInTags.LegacyName(original), plan);
+            if (original.Reference == BuiltInTags.VisualPath) tags.TryAdd(BuiltInTags.LegacyVisual, plan);
+        }
         foreach (var rule in profile.Rules)
             foreach (var group in rule.Groups)
                 if (!groups.ContainsKey(group))
                     groups.Add(group, new Plan($"rulegroup:{rule.DisplayName ?? "(unnamed)"}/{group.Name}"));
 
         var rules = profile.Rules.Where(r => r.DisplayName != null).ToLookup(r => r.DisplayName!, Names);
-        foreach (var plan in tags.Values)
+        foreach (var plan in plans)
         {
             if (plan.Tag?.Condition is { } condition) BindScript(plan, condition, rules);
             if (plan.Tag?.Distance is { } visual)
@@ -58,7 +85,7 @@ internal sealed class CustomTagMatcher
                 plan.Body = (item, defer) => group.MatchesFields(item, defer ? deferredTags : Matches);
             }
         }
-        ValidateGraph(tags.Values.Concat(groups.Values));
+        ValidateGraph(plans.Concat(groups.Values));
     }
 
     internal bool Matches(ItemInfo item, string name) => tags.TryGetValue(name, out var plan) && Evaluate(plan, item);
@@ -88,7 +115,8 @@ internal sealed class CustomTagMatcher
         int colon = reference.IndexOf(':');
         string value = colon < 0 ? string.Empty : reference.Substring(colon + 1);
         string kind = colon < 0 ? string.Empty : reference.Substring(0, colon).ToLowerInvariant();
-        ArgumentException Invalid(string reason) => new($"{plan.Name}, reference '{reference}': {reason}.");
+        ArgumentException Invalid(string reason, string key = "tag.invalidReference") =>
+            SortDiagnostic.Describe(new ArgumentException($"{plan.Name}, reference '{reference}': {reason}."), key, value);
         switch (kind)
         {
             case "textids":
@@ -117,8 +145,8 @@ internal sealed class CustomTagMatcher
                     [field] = new[] { value.Substring(split + 1) } });
                 return (item, _) => filter.MatchesFields(item, NeverTag);
             case "custom":
-                if (!tags.TryGetValue(value, out var target)) throw Invalid("custom tag not found");
-                if (target.Tag?.Distance != null) throw Invalid("visual tags cannot be used as membership conditions");
+                if (!tags.TryGetValue(value, out var target)) throw Invalid("custom tag not found", "tag.unknownTag");
+                if (target.Tag?.Distance != null) throw Invalid("visual tags cannot be used as membership conditions", "tag.visualReference");
                 plan.Dependencies.Add(target);
                 return (item, defer) => Resolve(target, item, defer);
             case "rule":
@@ -134,13 +162,13 @@ internal sealed class CustomTagMatcher
                     groupName = value.Substring(slash + 1);
                 }
                 var candidates = rules[ruleName].ToArray();
-                if (candidates.Length == 0) throw Invalid("named rule not found");
-                if (candidates.Length > 1) throw Invalid("ambiguous rule name");
-                if (candidates[0].Kind != RuleKind.Group) throw Invalid("referenced rule must be a Group rule");
+                if (candidates.Length == 0) throw Invalid("named rule not found", "tag.unknownRule");
+                if (candidates.Length > 1) throw Invalid("ambiguous rule name", "tag.ambiguousRule");
+                if (candidates[0].Kind != RuleKind.Group) throw Invalid("referenced rule must be a Group rule", "tag.notGroup");
                 var targets = candidates[0].Groups.Where(g => groupName == null || Names.Equals(g.Name, groupName))
                     .Select(g => groups[g]).ToArray();
-                if (targets.Length == 0) throw Invalid("named group not found");
-                if (groupName != null && targets.Length > 1) throw Invalid("ambiguous group name");
+                if (targets.Length == 0) throw Invalid("named group not found", "tag.unknownGroup");
+                if (groupName != null && targets.Length > 1) throw Invalid("ambiguous group name", "tag.ambiguousGroup");
                 plan.Dependencies.AddRange(targets);
                 return (item, defer) => {
                     foreach (var candidate in targets) if (Resolve(candidate, item, defer)) return true;
@@ -175,7 +203,8 @@ internal sealed class CustomTagMatcher
                     if (!active.Add(child))
                     {
                         var cycle = path.SkipWhile(p => p.Plan != child).Select(p => p.Plan.Name);
-                        throw new ArgumentException($"Membership reference cycle: {string.Join(" -> ", cycle)} -> {child.Name}.");
+                        throw SortDiagnostic.Describe(new ArgumentException($"Membership reference cycle: {string.Join(" -> ", cycle)} -> {child.Name}."),
+                            "tag.cycle", child.Tag?.Name ?? child.Name);
                     }
                     path.Add((child, 0));
                     continue;

@@ -1,0 +1,4 @@
+{
+  "name": "tag.name.vanilla",
+  "scriptFile": "./rules/scripts/vanilla.js"
+}

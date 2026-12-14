@@ -32,11 +32,14 @@ internal sealed class SimilarityScript
         this.classifier = classifier;
     }
 
-    internal static bool IsDefaultTool(ItemInfo item) => SortProfile.Empty.HasCustomTag(item, BuiltInTags.Tool);
+    internal static bool IsDefaultTool(ItemInfo item) => SortProfile.Empty.HasCustomTag(item, BuiltInTags.ToolPath);
 
     internal bool IsTool(ItemInfo item) => tool?.Evaluate(item) ?? IsDefaultTool(item);
 
     internal VisualItemKind? ClassifyItem(ItemInfo item, SortProfile profile) => classifier?.Evaluate(item, profile);
+
+    internal bool HasItemClassifier => classifier != null;
+    internal IReadOnlyList<string> References => classifier?.References ?? Array.Empty<string>();
 
     internal double Evaluate(ItemFeatureDistance left, ItemFeatureDistance right) => score(left, right);
 
@@ -82,7 +85,8 @@ internal sealed class SimilarityScript
             else if (statement is not (FunctionDeclaration or VariableDeclaration))
                 throw Error(statement, "Expected function score(distance), helper declarations or local constants.");
         }
-        if (entry == null) throw Error(root, "Missing top-level function score(distance).");
+        if (entry == null) throw SortDiagnostic.Describe(Error(root, "Missing top-level function score(distance)."),
+            "tag.missingFunction", "score(distance)");
         if (root.Body.Count == 1 && entry.Body.Body.Count == 1 && entry.Body.Body[0] is ReturnStatement { Argument: { } result })
         {
             var compiled = CompileFormula(result, fields);
@@ -138,7 +142,8 @@ internal sealed class SimilarityScript
         try { return parser.ParseScript(script, strict: true); }
         catch (ParseErrorException ex)
         {
-            throw new FormatException($"JavaScript line {ex.LineNumber}, column {ex.Column + 1}: {ex.Description}", ex);
+            throw SortDiagnostic.Describe(new FormatException($"JavaScript line {ex.LineNumber}, column {ex.Column + 1}: {ex.Description}", ex),
+                "tag.syntaxAt", ex.LineNumber, ex.Column + 1);
         }
         catch (InsufficientExecutionStackException ex) { throw new FormatException("Similarity script is too deeply nested.", ex); }
     }
@@ -250,6 +255,7 @@ internal sealed class SimilarityScript
     {
         private const string TagReference = "custom:";
         private readonly JavaScriptRule script;
+        internal IReadOnlyList<string> References => script.References;
         private readonly FunctionDeclaration entry;
         private readonly ConditionalWeakTable<SortProfile, ConditionalWeakTable<ItemInfo, object>> results = new();
 
@@ -282,9 +288,14 @@ internal sealed class SimilarityScript
             {
                 "equipment" => VisualItemKind.Equipment,
                 "tool" => VisualItemKind.Tool,
+                "container" => VisualItemKind.Container,
+                "liquid-container" => VisualItemKind.LiquidContainer,
+                "fallback" => VisualItemKind.Fallback,
                 "material" => VisualItemKind.Material,
+                "material-recipe" => VisualItemKind.MaterialRecipe,
+                "vanilla" => VisualItemKind.Vanilla,
                 "other" => VisualItemKind.Other,
-                _ => throw Error(entry, "classifyItem must return 'equipment', 'tool', 'material' or 'other'."),
+                _ => throw Error(entry, "classifyItem must return 'equipment', 'tool', 'container', 'liquid-container', 'fallback', 'material-recipe', 'material', 'vanilla' or 'other'."),
             };
             return (VisualItemKind)cache.GetValue(item, _ => kind);
         }
@@ -382,5 +393,6 @@ internal sealed class SimilarityScript
         throw Error(node, "The score must be a finite, nonnegative number.");
 
     private static FormatException Error(Node node, string message) => Error(node.Location.Start, message);
-    private static FormatException Error(Position at, string message) => new($"JavaScript line {at.Line}, column {at.Column + 1}: {message}");
+    private static FormatException Error(Position at, string message) => SortDiagnostic.Describe(
+        new FormatException($"JavaScript line {at.Line}, column {at.Column + 1}: {message}"), "tag.invalidAt", at.Line, at.Column + 1);
 }

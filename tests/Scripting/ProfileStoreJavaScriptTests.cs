@@ -84,7 +84,9 @@ public sealed class ProfileStoreJavaScriptTests
         ProfileStore.Save(Rules, loaded);
         Assert.AreEqual(originalJson, File.ReadAllText(Path.Combine(Rules + ".bak", "03.json")));
         Assert.AreEqual(legacy, File.ReadAllText(Path.Combine(Rules + ".bak", "scripts", "old.js")));
-        Assert.AreEqual(1, Directory.GetFiles(Rules, "*.js", SearchOption.AllDirectories).Length);
+        Assert.AreEqual(current, File.ReadAllText(currentFile));
+        Assert.AreEqual(legacy, File.ReadAllText(legacyFile));
+        Assert.IsFalse(Directory.Exists(Path.Combine(root, "rule-candidates")));
         Assert.AreEqual(current, ProfileStore.Load(Rules).Rules[1].Groups[1].Condition!.Script);
     }
 
@@ -99,10 +101,7 @@ public sealed class ProfileStoreJavaScriptTests
         Write("tags/selected.json", """
             {"name":"Selected","script":"function matches(item, context) { return context.group('Parts') || context.group('Empty') || context.group('Supplies'); }"}
             """);
-        string defaults = Path.Combine(root, "default-tags");
-        Directory.CreateDirectory(defaults);
-
-        File.WriteAllText(Path.Combine(defaults, "supplies.json"), """{"name":"Supplies","itemIds":["kit"]}""");
+        Write("tags/defaults/supplies.json", """{"name":"Supplies","itemIds":["kit"]}""");
         var profile = ProfileStore.LoadWithDefaults(Rules + Path.DirectorySeparatorChar);
         Assert.IsTrue(profile.HasCustomTag(new ItemInfo("kit", null, null, true, null, null), "Selected"));
         Assert.IsNull(profile.CustomTags.Single(tag => tag.Name == "Parts").Condition);
@@ -121,15 +120,13 @@ public sealed class ProfileStoreJavaScriptTests
         Write("scripts/old.js", "return role('tool');");
         Write("tags/intentional.json", """{"name":"Intentional","itemIds":[]}""");
         Write("tags/parts.json", """{"name":"Parts","itemIds":["bolt"],"scriptFile":"scripts/old.js"}""");
-        string defaults = Path.Combine(root, "default-tags");
-        Directory.CreateDirectory(defaults);
+        Assert.IsNull(ProfileStore.Load(Rules).CustomTags.Single(tag => tag.Name == "动态工具").Condition);
         foreach (string name in new[] { "动态工具", "Intentional", "Parts" })
-            File.WriteAllText(Path.Combine(defaults, name + ".json"), new JObject
+            Write("tags/defaults/" + name + ".json", new JObject
             {
                 ["name"] = name, ["script"] = "function matches(item, context) { return item.id === 'saw'; }"
             }.ToString());
 
-        Assert.IsNull(ProfileStore.Load(Rules).CustomTags.Single(tag => tag.Name == "动态工具").Condition);
         var upgraded = ProfileStore.LoadWithDefaults(Rules);
         var saw = new ItemInfo("saw", null, null, true, null, null);
         Assert.IsTrue(upgraded.HasCustomTag(saw, "动态工具"));
@@ -139,6 +136,7 @@ public sealed class ProfileStoreJavaScriptTests
         Assert.AreEqual("return role('tool');", File.ReadAllText(Path.Combine(Rules, "scripts", "old.js")));
         ProfileStore.Save(Rules, upgraded);
         Assert.IsTrue(ProfileStore.Load(Rules).HasCustomTag(saw, "动态工具"));
+        Assert.IsFalse(File.Exists(Path.Combine(Rules, "tags", "动态工具.json")));
     }
 
     [TestMethod]
@@ -165,10 +163,130 @@ public sealed class ProfileStoreJavaScriptTests
         Assert.IsTrue(saved.Rules[1].Groups.Single().Match.ContainsKey(RuleMatchField.Tag));
         Assert.AreEqual("Preserved", saved.Rules[5].Groups[1].Name);
         Assert.IsTrue(saved.Rules[5].Descending);
-        CollectionAssert.AreEqual(new[] { "材料", "工具" }, saved.Rules[5].Groups.Select(TagRuleDraft.Key).ToArray());
+        CollectionAssert.AreEqual(new[] { BuiltInTags.MaterialPath, BuiltInTags.ToolPath }, saved.Rules[5].Groups.Select(TagRuleDraft.Key).ToArray());
         Assert.AreEqual(BuiltInTags.Visual, saved.Rules[6].VisualTagName);
         Assert.AreEqual("old", RuleSorter.Sort(new[] { new ItemInfo("other", null, null, true, null, null),
             new ItemInfo("old", null, null, true, null, null) }, saved).First().Id);
+    }
+
+    [TestMethod]
+    public void RenamedExternalTagsDriveBothVisualAndGroupRulesByPath()
+    {
+        string rule = Write("visual.json", """{"kind":"VisualSimilarity","customTag":"./scripts/visual-similarity.js"}""");
+        Write("priority.json", """{"kind":"Group","groups":[{"name":"First","match":{"CustomTag":["./scripts/tool.js"]}}]}""");
+        const string toolJson = """{"name":"Renamed","scriptFile":"./rules/scripts/tool.js"}""";
+        string toolDefinition = Write("tags/defaults/tool.json", toolJson);
+        Write("tags/defaults/visual.json", """{"name":"Layout","kind":"VisualSimilarity","scriptFile":"./rules/scripts/visual-similarity.js"}""");
+        string tool = Write("scripts/tool.js", "function matches(item){return item.id==='chosen';}");
+        const string script = "function classifyItem(item,context){return context.group('./scripts/tool.js')?'tool':'other';} function score(distance){return 0;}";
+        Write("scripts/visual-similarity.js", script);
+        var item = new ItemInfo("chosen", null, null, true, null, null);
+        var profile = ProfileStore.LoadWithDefaults(Rules);
+        Assert.AreEqual(script, InventorySortApi.LoadRuleFile(rule).Script);
+        Assert.AreEqual(BuiltInTags.Definitions.Count, profile.CustomTags.Count);
+        Assert.IsTrue(profile.HasCustomTag(item, "工具"));
+        Assert.IsTrue(profile.HasCustomTag(item, "Renamed"));
+        Assert.IsTrue(profile.MatchesGroup(item, profile.Rules.First().Groups.Single()));
+        Assert.AreEqual("tool:none", OutlinePage.Value(item, profile.Rules.Last(), profile));
+        ProfileStore.Save(Rules, profile);
+        Assert.AreEqual(toolJson, File.ReadAllText(toolDefinition));
+        Assert.AreEqual(0, Directory.GetFiles(Path.Combine(Rules, "tags"), "*.json").Length, "Saving priorities must not freeze the default scripts.");
+        File.WriteAllText(tool, "function matches(item){return false;}");
+        Assert.IsTrue(InventorySortApi.LoadRuleDirectory(Rules + ".bak").HasCustomTag(item, BuiltInTags.ToolPath));
+        Assert.IsFalse(InventorySortApi.LoadRuleDirectory(Rules).HasCustomTag(item, BuiltInTags.ToolPath));
+        var changed = ProfileStore.LoadWithDefaults(Rules);
+        Assert.IsFalse(changed.HasCustomTag(item, BuiltInTags.ToolPath));
+        Assert.AreEqual("other", OutlinePage.Value(item, changed.Rules.Last(), changed));
+        Assert.IsTrue(profile.HasCustomTag(item, BuiltInTags.ToolPath));
+        var edited = new CustomTag("Renamed", [item.Id], null, BuiltInTags.ToolPath);
+        ProfileStore.Save(Rules, new SortProfile(changed.Rules, changed.CustomTags.Select(tag => tag.Reference == edited.Reference ? edited : tag)));
+        var saved = ProfileStore.LoadWithDefaults(Rules);
+        Assert.IsTrue(saved.HasCustomTag(item, BuiltInTags.ToolPath));
+        Assert.AreEqual("tool:none", OutlinePage.Value(item, saved.Rules.Last(), saved));
+        ProfileStore.Save(Rules, changed);
+        Assert.AreEqual(toolJson, File.ReadAllText(toolDefinition));
+        Assert.IsFalse(ProfileStore.LoadWithDefaults(Rules).HasCustomTag(item, BuiltInTags.ToolPath));
+    }
+
+    [TestMethod]
+    public void SavedPlayerTagReferenceSurvivesAChangedDisplayName()
+    {
+        Write("tags/pinned.json", """{"name":"One","itemIds":["one"]}""");
+        Write("priority.json", """{"kind":"Group","groups":[{"name":"First","match":{"CustomTag":["One"]}}]}""");
+        ProfileStore.Save(Rules, ProfileStore.Load(Rules));
+        Write("tags/pinned.json", """{"name":"Two","itemIds":["two"]}""");
+        var profile = ProfileStore.Load(Rules);
+        var group = profile.Rules.Single().Groups.Single();
+        Assert.AreEqual("./rules/tags/pinned.json", TagRuleDraft.Key(group));
+        Assert.IsTrue(profile.MatchesGroup(new ItemInfo("two", null, null, true, null, null), group));
+    }
+
+    [TestMethod]
+    public void UpgradedProfileKeepsPlayerTagsThatShareNewStockLabels()
+    {
+        Write("tags/pinned.json", """{"name":"储物容器","itemIds":["one"]}""");
+        Write("tags/personal-sort.json", """{"name":"默认排序","itemIds":["one"]}""");
+        Write("priority.json", """{"order":1,"kind":"Group","groups":[{"name":"First","match":{"CustomTag":["储物容器"]}}]}""");
+        Write("visual.json", """{"order":2,"kind":"VisualSimilarity","customTag":"./scripts/visual-similarity.js"}""");
+        var item = new ItemInfo("one", null, null, true, null, null);
+        var profile = ProfileStore.LoadWithDefaults(Rules);
+
+        Verify(profile);
+        ProfileStore.Save(Rules, profile);
+        var saved = ProfileStore.LoadWithDefaults(Rules);
+        Assert.AreEqual("./rules/tags/pinned.json", TagRuleDraft.Key(saved.Rules[0].Groups.Single()));
+        Verify(saved);
+
+        void Verify(SortProfile current)
+        {
+            Assert.IsTrue(current.HasCustomTag(item, "储物容器"));
+            Assert.IsTrue(current.HasCustomTag(item, "默认排序"));
+            Assert.IsFalse(current.HasCustomTag(item, BuiltInTags.ContainerPath));
+            Assert.AreEqual(1, current.CustomTags.Count(tag => tag.Name == "储物容器"));
+            Assert.AreEqual(1, current.CustomTags.Count(tag => tag.Name == BuiltInTags.Container));
+            Assert.IsTrue(current.MatchesGroup(item, current.Rules[0].Groups.Single()));
+            Assert.AreEqual(BuiltInTags.VisualPath, current.Rules[1].VisualTagReference);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("./rules/scripts/../outside.js")]
+    [DataRow("./rules/scripts/custom-names.json")]
+    [DataRow("./scripts/../outside.js")]
+    [DataRow("./rule-candidates/scripts/../../outside.js")]
+    [DataRow("./rule-candidates/scripts/..\\..\\outside.js")]
+    [DataRow("./rule-candidates/scripts/custom-names.json")]
+    public void DefaultScriptPathsStayUnderThePluginScriptsDirectory(string path)
+    {
+        Write("outside.js", "function matches(item){return true;}");
+        Write("tags/defaults/bad.json", new JObject { ["name"] = "Bad", ["scriptFile"] = path }.ToString());
+        Assert.ThrowsExactly<InvalidDataException>(() => ProfileStore.LoadWithDefaults(Rules));
+    }
+
+    [TestMethod]
+    public void SavingSharedScriptsPreservesCandidatesBuiltInsAndPreviousProfile()
+    {
+        string scripts = Directory.CreateDirectory(Path.Combine(Rules, "scripts")).FullName;
+        string candidate = Path.Combine(scripts, "tool-2.js");
+        File.WriteAllText(candidate, "// player candidate");
+        const string first = "function score(distance){return 1;}";
+        const string second = "function score(distance){return 2;}";
+        void Save(string source)
+        {
+            var rule = SortRule.VisualSimilarity(source, false, "Tool");
+            rule.SourcePath = ProfileStore.Load(Rules).Rules.FirstOrDefault()?.SourcePath;
+            ProfileStore.Save(Rules, new SortProfile([rule]));
+        }
+        Save(first);
+        Save(first);
+        Save(second);
+        Assert.IsFalse(File.Exists(Path.Combine(scripts, "tool.js")));
+        Assert.AreEqual("// player candidate", File.ReadAllText(candidate));
+        Assert.AreEqual(3, Directory.GetFiles(scripts, "*.js").Length);
+        Assert.AreEqual(first, ProfileStore.Load(Rules + ".bak").Rules.Single().Script);
+        Assert.AreEqual(second, InventorySortApi.LoadRuleFile(Path.Combine(Rules, "tool.json")).Script);
+        Assert.IsTrue(Directory.Exists(Path.Combine(Rules, "scripts")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(root, "scripts")));
     }
 
     [TestMethod]
@@ -233,7 +351,7 @@ public sealed class ProfileStoreJavaScriptTests
 
         ProfileStore.Save(Rules, new SortProfile(new[] { SortRule.VisualSimilarity(legacy), new SortRule(RuleKind.Name) }));
         Assert.AreEqual(RuleKind.Name, InventorySortApi.LoadRuleDirectory(Rules).Rules.Single().Kind);
-        Assert.AreEqual(0, Directory.GetFiles(Rules, "*.js", SearchOption.AllDirectories).Length);
+        Assert.AreEqual(legacy, File.ReadAllText(Path.Combine(Rules, "scripts", "old-distance.js")));
         Assert.AreEqual(legacy, File.ReadAllText(Path.Combine(Rules + ".bak", "scripts", "old-distance.js")));
     }
 

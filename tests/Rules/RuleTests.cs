@@ -69,7 +69,7 @@ public sealed class RuleTests
     }
 
     [TestMethod]
-    public void RuleFilesRoundTripInFilenameOrderAndKeepPreviousSet()
+    public void RuleFilesRoundTripInExplicitOrderAndKeepPreviousSet()
     {
         WithRuleDirectory(directory =>
         {
@@ -78,11 +78,15 @@ public sealed class RuleTests
                 new SortRule(RuleKind.Category),
             });
             ProfileStore.Save(directory, profile);
-            Assert.AreEqual(2, Directory.GetFiles(directory, "*.json").Length);
-            string slots = Path.Combine(directory, "0001.json");
-            string categories = Path.Combine(directory, "0002.json");
-            File.Move(slots, Path.Combine(directory, "0003-equipmentslot.json"));
-            File.WriteAllText(categories, "{\"kind\":\"Category\",\"orderedValues\":[\"medical\",\"tool\"]}");
+            CollectionAssert.AreEqual(new[] { RuleKind.EquipmentSlot, RuleKind.Category },
+                ProfileStore.Load(directory).Rules.Select(rule => rule.Kind).ToArray());
+
+            string slots = Path.Combine(directory, "equipment-slot.json");
+            string categories = Path.Combine(directory, "category.json");
+            Assert.IsNull(JObject.Parse(File.ReadAllText(slots))["order"]);
+            Assert.IsNull(JObject.Parse(File.ReadAllText(categories))["order"]);
+            File.WriteAllText(Path.Combine(directory, "enabled.json"), """{"enabled":["category.json","equipment-slot.json"]}""");
+            File.WriteAllText(categories, "{\"order\":0,\"kind\":\"Category\",\"orderedValues\":[\"medical\",\"tool\"]}");
             var updated = ProfileStore.Load(directory);
             CollectionAssert.AreEqual(new[] { RuleKind.Category, RuleKind.EquipmentSlot }, updated.Rules.Select(x => x.Kind).ToArray());
             CollectionAssert.AreEqual(new[] { "medical", "tool" }, updated.Rules[0].OrderedValues.ToArray());
@@ -91,7 +95,8 @@ public sealed class RuleTests
 
             ProfileStore.Save(directory, new SortProfile(Array.Empty<SortRule>()));
             Assert.AreEqual(0, ProfileStore.Load(directory).Rules.Count);
-            Assert.AreEqual(2, Directory.GetFiles(directory + ".bak", "*.json").Length);
+            CollectionAssert.AreEqual(updated.Rules.Select(rule => rule.Kind).ToArray(),
+                ProfileStore.Load(directory + ".bak").Rules.Select(rule => rule.Kind).ToArray());
         });
     }
 
@@ -112,9 +117,12 @@ public sealed class RuleTests
             ProfileStore.Save(directory, profile);
             var loaded = InventorySortApi.LoadRuleDirectory(directory);
 
-            var files = Directory.GetFiles(directory, "*.json").OrderBy(path => path, StringComparer.Ordinal);
+            string[] names = { "id-cluster.json", "name.json", "id-cluster-2.json" };
+            CollectionAssert.AreEqual(names, JObject.Parse(File.ReadAllText(Path.Combine(directory, "enabled.json")))["enabled"]!.ToObject<string[]>()!);
+            var files = names.Select(name => JObject.Parse(File.ReadAllText(Path.Combine(directory, name)))).ToArray();
+            Assert.IsTrue(files.All(document => document["order"] == null));
             CollectionAssert.AreEqual(new[] { "IdCluster", "Name", "IdCluster" },
-                files.Select(path => (string?)JObject.Parse(File.ReadAllText(path))["kind"]).ToArray());
+                files.Select(document => (string?)document["kind"]).ToArray());
             CollectionAssert.AreEqual(new[] { RuleKind.IdCluster, RuleKind.Name, RuleKind.IdCluster },
                 loaded.Rules.Select(rule => rule.Kind).ToArray());
             CollectionAssert.AreEqual(new[] { true, false, false }, loaded.Rules.Select(rule => rule.Descending).ToArray());
@@ -145,7 +153,7 @@ public sealed class RuleTests
             Assert.AreEqual("bandage", InventorySortApi.Sort(input, profile)[0].Id);
 
             ProfileStore.Save(directory, profile);
-            CollectionAssert.AreEquivalent(new[] { "0001.json", "0002.json", "0003.json" },
+            CollectionAssert.AreEquivalent(new[] { "enabled.json", "0001-name.json", "0002-equipment.json", "0003-weight.json" },
                 Directory.GetFiles(directory).Select(Path.GetFileName).ToArray());
             var reloaded = ProfileStore.Load(directory);
             CollectionAssert.AreEqual(profile.Rules.Select(rule => rule.DisplayName).ToArray(),
@@ -172,26 +180,41 @@ public sealed class RuleTests
     }
 
     [TestMethod]
-    public void FreshInstallLoadsMaterialRecipeBeforeTheBundledVisualScorer()
+    public void FreshInstallLoadsSourceModThenVisualRule()
     {
         string directory = Path.Combine(AppContext.BaseDirectory, "rules");
-        var profile = ProfileStore.LoadWithDefaults(directory);
-        CollectionAssert.AreEqual(new[] { RuleKind.MaterialRecipe, RuleKind.VisualSimilarity },
-            profile.Rules.Select(rule => rule.Kind).ToArray());
-        var material = profile.Rules[0];
-        var visual = profile.Rules[1];
-        Assert.IsTrue(material.Descending);
-        Assert.IsFalse(visual.Descending);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(visual.DisplayName));
-        CollectionAssert.AreEqual(new[] { "材料", "工具", "装备" }, profile.CustomTags.Select(tag => tag.Name).ToArray());
-        CollectionAssert.AreEquivalent(new[] { "0000-material-recipe.json", "0001.json" },
-            Directory.GetFiles(directory, "*.json").Select(Path.GetFileName).ToArray());
-        Assert.AreEqual(File.ReadAllText(Path.Combine(directory, "scripts", "visual-similarity.js")), visual.Script);
+        Assert.IsFalse(Directory.Exists(Path.Combine(AppContext.BaseDirectory, "rule-candidates")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(AppContext.BaseDirectory, "default-tags")));
+        string defaults = Path.Combine(directory, "tags", "defaults");
+        string[] presets = ["visual-similarity", "tool", "material", "equipment", "container", "liquid-container", "fallback", "vanilla", "other"];
+        AssertBundledFiles(defaults, presets.Select(name => name + ".json").ToArray());
+        AssertBundledFiles(Path.Combine(AppContext.BaseDirectory, "rules", "scripts"),
+            presets.Select(name => name + ".js").Append("custom-names.json").ToArray());
+        Assert.IsFalse(Directory.Exists(Path.Combine(AppContext.BaseDirectory, "scripts")));
+        CollectionAssert.AreEqual(new[] { "mod-name.json", "visual-similarity.json" },
+            JObject.Parse(File.ReadAllText(Path.Combine(directory, "enabled.json")))["enabled"]!.ToObject<string[]>()!);
 
-        var candidates = InventorySortApi.LoadRuleDirectory(Path.Combine(AppContext.BaseDirectory, "rule-candidates"));
-        Assert.AreEqual(material.DisplayName, candidates.Rules.Single(rule => rule.Kind == material.Kind).DisplayName);
-        Assert.AreEqual(visual.Script, candidates.Rules.Single(rule => rule.Kind == visual.Kind).Script,
-            "Update both standalone rule directories when changing the shipped scorer.");
+        var profile = ProfileStore.LoadWithDefaults(directory);
+        CollectionAssert.AreEqual(new[] { RuleKind.ModName, RuleKind.VisualSimilarity },
+            profile.Rules.Select(rule => rule.Kind).ToArray());
+        Assert.IsFalse(profile.Rules[0].Descending);
+        var visual = profile.Rules[1];
+        Assert.IsFalse(visual.Descending);
+        Assert.AreEqual("rule.name.VisualSimilarity", visual.DisplayName);
+        CollectionAssert.AreEquivalent(presets.Select(id => "tag.name." + id).ToArray(),
+            profile.CustomTags.Select(tag => tag.Name).ToArray());
+        var tag = profile.CustomTags.Single(tag => tag.Name == BuiltInTags.Visual);
+        Assert.AreEqual(tag.Name, visual.VisualTagName);
+        Assert.AreSame(tag.Distance, visual.Distance);
+        Assert.AreEqual(BuiltInTags.VisualPath, visual.VisualTagReference);
+        CollectionAssert.AreEquivalent(profile.CustomTags.Where(t => t != tag).Select(t => "custom:" + t.Reference).ToArray(),
+            visual.Distance!.References.ToArray());
+        foreach (var definition in profile.CustomTags)
+        {
+            StringAssert.StartsWith(definition.Reference, "./rules/scripts/");
+            Assert.AreEqual(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, definition.Reference)),
+                definition.VisualScript ?? definition.Condition?.Script);
+        }
     }
 
     [TestMethod]
@@ -199,8 +222,8 @@ public sealed class RuleTests
     {
         var native = InventorySortApi.LoadRuleDirectory(Path.Combine(AppContext.BaseDirectory, "rules"));
         var material = new ItemInfo("stick", null, null, true, "tool", null, tags: new[] { " MATERIAL " });
-        var tool = new ItemInfo("knife", null, null, false, "custom", null, tags: new[] { "tool" });
-        var equipment = new ItemInfo("hat", null, null, false, "tool", " HAT ", tags: new[] { "material" });
+        var tool = new ItemInfo("knife", null, null, true, "custom", null, tags: new[] { "tool" });
+        var equipment = new ItemInfo("hat", null, null, true, "tool", " HAT ", tags: new[] { "material" });
         var other = new ItemInfo("trinket", null, null, true, "custom", null);
         var input = new[] { other, material, tool, equipment };
         var expected = new[] { equipment, tool, material, other };
@@ -228,7 +251,7 @@ public sealed class RuleTests
 
             var defaults = ProfileStore.LoadWithDefaults(directory);
             var toolOverride = new CustomTag("工具", new[] { other.Id });
-            var profile = new SortProfile(native.Rules, defaults.CustomTags.Select(tag => tag.Name == "工具" ? toolOverride : tag));
+            var profile = new SortProfile(native.Rules, defaults.CustomTags.Select(tag => tag.Reference == BuiltInTags.ToolPath ? toolOverride : tag));
             var overriddenOrder = new[] { equipment, other, material, tool };
             CollectionAssert.AreEqual(overriddenOrder, RuleSorter.Sort(input, profile).ToArray());
             CollectionAssert.AreEqual(expected, RuleSorter.Sort(input, native).ToArray());
@@ -249,7 +272,7 @@ public sealed class RuleTests
         {
             var existing = new SortRule(RuleKind.IdCluster, descending: true, orderedValues: null, displayName: "Existing order");
             ProfileStore.Save(directory, new SortProfile(new[] { existing }));
-            var candidates = ProfileStore.ReadRuleFiles(Path.Combine(AppContext.BaseDirectory, "rule-candidates"));
+            var candidates = ProfileStore.ReadRuleFiles(Path.Combine(AppContext.BaseDirectory, "rules"));
             var candidate = candidates.Single(rule => rule.Kind == RuleKind.VisualSimilarity);
             var player = ProfileStore.LoadWithDefaults(directory);
             CollectionAssert.AreEqual(new[] { RuleKind.IdCluster }, player.Rules.Select(rule => rule.Kind).ToArray());
@@ -268,21 +291,44 @@ public sealed class RuleTests
     public void BundledRulesExposeOnlySupportedPresetsWithoutChangingStartupRules()
     {
         var active = InventorySortApi.CurrentProfile;
-        string directory = Path.Combine(AppContext.BaseDirectory, "rule-candidates");
-        var bundled = InventorySortApi.LoadRuleDirectory(directory);
-        CollectionAssert.AreEquivalent(new[] { RuleKind.ModName, RuleKind.Name, RuleKind.Id, RuleKind.IdCluster,
-            RuleKind.IdSimilarity, RuleKind.Group, RuleKind.MaterialRecipe, RuleKind.VisualSimilarity },
-            bundled.Rules.Select(rule => rule.Kind).Distinct().ToArray());
-        Assert.IsTrue(bundled.Rules.All(rule => !string.IsNullOrWhiteSpace(rule.DisplayName)));
-        Assert.IsTrue(bundled.Rules.Where(rule => rule.Kind == RuleKind.Group).SelectMany(rule => rule.Groups)
-            .All(group => group.Condition == null && group.Match.Count > 0));
+        string directory = Path.Combine(AppContext.BaseDirectory, "rules");
+        var expected = new (string File, RuleKind Kind)[]
+        {
+            ("mod-name.json", RuleKind.ModName),
+            ("visual-similarity.json", RuleKind.VisualSimilarity),
+            ("item-id.json", RuleKind.Id),
+            ("id-cluster.json", RuleKind.IdCluster),
+            ("id-similarity.json", RuleKind.IdSimilarity),
+        };
+        AssertBundledFiles(directory, expected.Select(candidate => candidate.File).Append("enabled.json").Append("custom-names.json").Append("scripts/custom-names.json")
+            .Concat(BuiltInTags.Definitions.Select(tag => "tags/defaults/" + Path.GetFileNameWithoutExtension(tag.Reference) + ".json"))
+            .Concat(BuiltInTags.Definitions.Select(tag => "scripts/" + Path.GetFileName(tag.Reference))).ToArray());
+        for (int i = 0; i < expected.Length; i++)
+        {
+            var (file, kind) = expected[i];
+            var document = JObject.Parse(File.ReadAllText(Path.Combine(directory, file)));
+            Assert.IsNull(document["order"], file);
+            Assert.AreEqual(kind.ToString(), (string?)document["kind"], file);
+            Assert.AreEqual("rule.name." + kind, (string?)document["name"], file);
+        }
+
+        var bundled = new SortProfile(ProfileStore.ReadRuleFiles(directory));
+        CollectionAssert.AreEquivalent(expected.Select(candidate => candidate.Kind).ToArray(),
+            bundled.Rules.Select(rule => rule.Kind).ToArray());
+        Assert.IsTrue(bundled.Rules.All(rule => !rule.Descending && !string.IsNullOrWhiteSpace(rule.DisplayName)));
         var visual = bundled.Rules.Single(rule => rule.Kind == RuleKind.VisualSimilarity);
-        string scriptPath = Path.Combine(directory, "scripts", "visual-similarity.js");
-        Assert.AreEqual(File.ReadAllText(scriptPath), visual.Script);
-        Assert.IsTrue(bundled.Rules.All(rule => rule.Kind == RuleKind.VisualSimilarity || rule.Script == null));
-        CollectionAssert.AreEqual(new[] { scriptPath }, Directory.GetFiles(directory, "*.js", SearchOption.AllDirectories));
+        Assert.AreEqual("rule.name.VisualSimilarity", visual.DisplayName);
+        Assert.AreEqual(BuiltInTags.Visual, visual.VisualTagName);
+        var shippedVisual = InventorySortApi.LoadRuleFile(Path.Combine(AppContext.BaseDirectory, "rules", "visual-similarity.json"));
+        Assert.AreSame(shippedVisual.Distance, visual.Distance);
+        Assert.IsNotNull(visual.Script);
+        Assert.IsTrue(bundled.Rules.Where(rule => rule != visual).All(rule => rule.Script == null));
         Assert.AreSame(active, InventorySortApi.CurrentProfile);
     }
+
+    private static void AssertBundledFiles(string directory, params string[] expected) =>
+        CollectionAssert.AreEquivalent(expected, Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/')).ToArray());
 
     [TestMethod]
     public void ScriptedGroupsSortByCraftingQualitiesAndRoles()
@@ -554,7 +600,7 @@ public sealed class RuleTests
         {
             var profile = new SortProfile(Array.Empty<SortRule>(), new[] { new CustomTag("备用", new[] { "my_mod.blade" }) });
             ProfileStore.Save(directory, profile);
-            Assert.AreEqual(0, Directory.GetFiles(directory, "*.json").Length);
+            Assert.AreEqual("enabled.json", Path.GetFileName(Directory.GetFiles(directory, "*.json").Single()));
             var reloaded = ProfileStore.Load(directory);
             Assert.AreEqual(0, reloaded.Rules.Count);
             Assert.AreEqual("my_mod.blade", reloaded.CustomTags.Single().ItemIds.Single());
@@ -566,12 +612,11 @@ public sealed class RuleTests
     {
         string root = Path.Combine(AppContext.BaseDirectory, "defaults-" + Guid.NewGuid().ToString("N"));
         string rules = Path.Combine(root, "rules");
-        string defaults = Path.Combine(root, "default-tags");
-        Directory.CreateDirectory(Path.Combine(rules, "tags"));
+        string defaults = Path.Combine(rules, "tags", "defaults");
         Directory.CreateDirectory(defaults);
         try
         {
-            File.WriteAllText(Path.Combine(defaults, "default.json"), "{\"name\":\"动态工具\",\"itemIds\":[\"from_default\"]}");
+            File.WriteAllText(Path.Combine(defaults, "player.json"), "{\"name\":\"动态工具\",\"itemIds\":[\"from_default\"]}");
             File.WriteAllText(Path.Combine(rules, "tags", "player.json"), "{\"name\":\"动态工具\",\"itemIds\":[\"from_player\"]}");
             var merged = ProfileStore.LoadWithDefaults(rules);
             Assert.AreEqual("from_player", merged.CustomTags.Single(tag => tag.Name == "动态工具").ItemIds.Single());
@@ -598,18 +643,21 @@ public sealed class RuleTests
             });
             ProfileStore.Save(directory, profile);
 
-            string ruleFile = Path.Combine(directory, "0001.json");
+            string ruleFile = Path.Combine(directory, "workshop.json");
             string ruleJson = File.ReadAllText(ruleFile);
             Assert.IsFalse(ruleJson.Contains("\"script\"", StringComparison.Ordinal));
             string ruleScript = JObject.Parse(ruleJson)["groups"]![0]!["scriptFile"]!.Value<string>()!;
-            Assert.AreEqual(groupScript, File.ReadAllText(Path.Combine(directory, ruleScript.Replace('/', Path.DirectorySeparatorChar))));
+            string root = Directory.GetParent(directory)!.FullName;
+            Assert.AreEqual("./rules/scripts/workshop-tools.js", ruleScript);
+            Assert.AreEqual(groupScript, File.ReadAllText(Path.Combine(root, ruleScript)));
 
             string[] tagFiles = Directory.GetFiles(Path.Combine(directory, "tags"), "*.json");
             Assert.AreEqual(2, tagFiles.Length);
             Assert.IsFalse(File.Exists(Path.Combine(directory, "tags", "definitions.json")));
             var scriptTag = tagFiles.Select(File.ReadAllText).Select(JObject.Parse).Single(tag => tag["scriptFile"] != null);
             string tagScriptPath = scriptTag["scriptFile"]!.Value<string>()!;
-            Assert.AreEqual(tagScript, File.ReadAllText(Path.Combine(directory, tagScriptPath.Replace('/', Path.DirectorySeparatorChar))));
+            StringAssert.StartsWith(tagScriptPath, "./rules/scripts/");
+            Assert.AreEqual(tagScript, File.ReadAllText(Path.Combine(root, tagScriptPath)));
 
             var reloaded = ProfileStore.Load(directory);
             Assert.AreEqual(groupScript, reloaded.Rules.Single().Groups.Single().Condition!.Script);
@@ -679,7 +727,7 @@ public sealed class RuleTests
             Assert.AreEqual(RuleKind.Name, ProfileStore.Load(directory).Rules.Single().Kind);
             Assert.AreEqual(RuleKind.Category, ProfileStore.Load(directory + ".bak").Rules.Single().Kind);
             Assert.AreEqual("return true;", File.ReadAllText(Path.Combine(directory + ".bak", "scripts", "legacy.js")));
-            Assert.IsFalse(File.Exists(Path.Combine(directory, "scripts", "legacy.js")));
+            Assert.IsTrue(File.Exists(Path.Combine(directory, "scripts", "legacy.js")));
         });
     }
 

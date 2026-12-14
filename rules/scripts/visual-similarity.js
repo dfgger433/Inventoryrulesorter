@@ -1,8 +1,13 @@
-// Use the active profile's custom tags in priority order.
+// Put source-specific overrides before the generic mod fallback.
 function classifyItem(item, context) {
-    if (context.group('装备')) return 'equipment';
-    if (context.group('工具')) return 'tool';
-    if (context.group('材料')) return 'material';
+    if (context.group('./rules/scripts/equipment.js')) return 'equipment';
+    if (context.group('./rules/scripts/tool.js')) return 'tool';
+    if (context.group('./rules/scripts/container.js')) return 'container';
+    if (context.group('./rules/scripts/liquid-container.js')) return 'liquid-container';
+    if (context.group('./rules/scripts/fallback.js')) return 'fallback';
+    if (context.group('./rules/scripts/vanilla.js')) return 'vanilla';
+    if (context.group('./rules/scripts/other.js')) return 'other';
+    if (item.isRecipeMaterial || context.group('./rules/scripts/material.js')) return 'material';
     return 'other';
 }
 

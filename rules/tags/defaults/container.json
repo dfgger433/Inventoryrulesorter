@@ -1,0 +1,4 @@
+{
+  "name": "tag.name.container",
+  "scriptFile": "./rules/scripts/container.js"
+}

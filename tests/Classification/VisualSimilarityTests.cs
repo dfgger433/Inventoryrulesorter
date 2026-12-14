@@ -3,13 +3,14 @@ using System.IO;
 using System.Linq;
 using InventoryRuleSorter;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Newtonsoft.Json.Linq;
 
 namespace SorterTests;
 
 [TestClass]
 public class VisualSimilarityTests
 {
-    private static string Candidate => Path.Combine(AppContext.BaseDirectory, "rule-candidates", "visual-similarity.json");
+    private static string Candidate => Path.Combine(AppContext.BaseDirectory, "rules", "visual-similarity.json");
     private static ItemInfo Item(string id, string category, int count = 1) =>
         new(id, null, null, true, category, null, count: count);
 
@@ -26,6 +27,20 @@ public class VisualSimilarityTests
         Assert.AreEqual(1, Math.Abs(Array.IndexOf(sorted, a) - Array.IndexOf(sorted, c)));
         Assert.AreEqual(1, Math.Abs(Array.IndexOf(sorted, b) - Array.IndexOf(sorted, d)));
         CollectionAssert.AreEqual(sorted, RuleSorter.Sort(input.Reverse(), profile).ToArray());
+    }
+
+    [TestMethod]
+    public void ShippedRulesGroupBySourceBeforeVisualClassification()
+    {
+        var vanilla = Item("base-item", "custom");
+        var aOther = new ItemInfo("addon-a-other", null, "Addon A", false, "custom", null, modId: "addon.a");
+        var aHat = new ItemInfo("addon-a-hat", null, "Addon A", false, "custom", "hat", modId: "addon.a");
+        var bHat = new ItemInfo("addon-b-hat", null, "Addon B", false, "custom", "hat", modId: "addon.b");
+        var profile = InventorySortApi.LoadRuleDirectory(Path.Combine(AppContext.BaseDirectory, "rules"));
+
+        var sorted = RuleSorter.Sort(new[] { bHat, aOther, aHat, vanilla }, profile).ToArray();
+
+        CollectionAssert.AreEqual(new[] { vanilla, aHat, aOther, bHat }, sorted);
     }
 
     [TestMethod]
@@ -71,7 +86,7 @@ public class VisualSimilarityTests
     }
 
     [TestMethod]
-    public void CandidateCanBeSavedAndReloadedAsPlainText()
+    public void CandidateKeepsItsReferenceAndOnlyAnEditedTagWritesScriptText()
     {
         var rule = InventorySortApi.LoadRuleFile(Candidate).WithDirection(true);
         var directory = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "visual-rule-" + Guid.NewGuid().ToString("N")));
@@ -79,13 +94,35 @@ public class VisualSimilarityTests
         try
         {
             ProfileStore.Save(active, new SortProfile(new[] { rule }));
+            string path = Path.Combine(active, "visual-similarity.json");
+            var doc = JObject.Parse(File.ReadAllText(path));
+            Assert.AreEqual(BuiltInTags.VisualPath, (string?)doc["customTag"]);
+            Assert.IsNull(doc["scriptFile"]);
+            Assert.IsNull(doc["script"]);
+            Assert.AreEqual(0, directory.GetFiles("*.js", SearchOption.AllDirectories).Length);
+            Assert.AreEqual(rule.Script, ProfileStore.Load(active).Rules.Single().Script);
+            var tag = CustomTag.Visual(BuiltInTags.Visual, "function score(distance) { return distance('Name'); }");
+            ProfileStore.Save(active, new SortProfile([rule], [tag]));
+            Assert.IsTrue(JToken.DeepEquals(doc, JObject.Parse(File.ReadAllText(path))));
+            var savedTag = JObject.Parse(File.ReadAllText(Path.Combine(active, "tags", tag.Name + ".json")));
+            Assert.AreEqual("VisualSimilarity", (string?)savedTag["kind"]);
             var file = directory.GetFiles("*.js", SearchOption.AllDirectories).Single();
-            Assert.AreEqual(rule.Script, File.ReadAllText(file.FullName));
+            Assert.AreEqual(Path.GetFullPath(Path.Combine(directory.FullName, (string)savedTag["scriptFile"]!)), file.FullName);
+            Assert.AreEqual(tag.VisualScript, File.ReadAllText(file.FullName));
             const string edited = "function score(distance) { return distance('Count'); }";
             File.WriteAllText(file.FullName, edited);
             var loaded = ProfileStore.Load(active).Rules.Single();
             Assert.IsTrue(loaded.Descending);
             Assert.AreEqual(edited, loaded.Script);
+            var standalone = InventorySortApi.LoadRuleFile(path);
+            Assert.AreEqual(edited, standalone.Script);
+            Assert.AreNotEqual(edited, rule.Script);
+            ProfileStore.Save(active, new SortProfile([standalone]));
+            Assert.AreEqual(edited, ProfileStore.Load(active).Rules.Single().Script);
+            ProfileStore.Save(active, new SortProfile([standalone], BuiltInTags.Definitions));
+            Assert.AreEqual(rule.Script, ProfileStore.LoadWithDefaults(active).Rules.Single().Script);
+            Assert.AreEqual(edited, File.ReadAllText(file.FullName));
+            Assert.IsFalse(File.Exists(Path.Combine(active, "tags", tag.Name + ".json")));
         }
         finally { directory.Delete(true); }
     }
