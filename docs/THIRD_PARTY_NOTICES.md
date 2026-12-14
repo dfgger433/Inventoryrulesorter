@@ -1,6 +1,6 @@
 # 第三方许可与素材来源
 
-适用于 Inventory Rule Sorter 与 Inventory Container Sorter 0.16.1 的标准 Release 包。本文的包内路径均相对 `InventoryRuleSorter/`。项目原创代码、规则脚本和文档采用 [MIT](<../LICENSE>)。分发这些内容时保留版权及许可声明。下列第三方作品按各自条款使用，**不能把整个 ZIP 标为 MIT 或据此进行商业分发**。
+适用于 Inventory Rule Sorter 与 Inventory Container Sorter 0.1.0 的标准 Release 包。本文的包内路径均相对 `InventoryRuleSorter/`。项目原创代码、规则脚本和文档采用 [MIT](<../LICENSE>)。分发这些内容时保留版权及许可声明。下列第三方作品按各自条款使用，**不能把整个 ZIP 标为 MIT 或据此进行商业分发**。
 
 ## 随包运行库
 
@@ -14,7 +14,7 @@
 
 ## 界面材质
 
-两套主题经《未知伤亡》Not Enough Items（NEI）的本地材质适配而来。编辑器图集包含裁切、重排、边框调整和配色修改；容器按钮复用编辑器的背景。分享适用素材时，要保留署名、来源、许可链接和修改说明，仅作非商业使用，改编作品须按适用的相同方式共享条款发布。发布截图或宣传图使用这些素材时也要检查这些条件。
+**第三方材质及其适配部分沿用各自的原协议，不改用本项目的 MIT 许可证。** 两套主题经《未知伤亡》Not Enough Items（NEI）的本地材质适配而来。编辑器图集包含裁切、重排、边框调整和配色修改；容器按钮复用编辑器的背景。分享时须保留署名、来源、许可链接和修改说明，仅作非商业使用，并按各原协议的相同方式共享条款发布改编作品。
 
 | 来源与署名 | 使用位置及许可依据 |
 | --- | --- |
@@ -22,7 +22,7 @@
 | [Modernity-GTNH-Dark-UI](https://github.com/ModernityGTNH/Modernity-GTNH-Dark-UI#licensing) 贡献者 | [暗色控件及调色说明](<../resourcepacks/modernity_dark/assets/inventoryrulesorter/notice.txt>)。上游 README 标示 [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode)。 |
 | [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/f0ee8bf4bf35431b9f43788401aa609ca2adbcef/README.md) · © 2020 Ridanisaurus Rid、© 2013–2020 AlgorithmX2 et al. | 开关、输入框等 GUI 贴图及其适配，按贴图与模型条款 [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode)，不是 AE2 的代码许可。 |
 
-**公开分发前待核实：** 亮色 `controls.png` 混合了 Modernity 和 AE2 图案，不能用其中一段的 3.0 标注覆盖整图。应向上游确认亮色许可版本、各来源的改编权限与合图的共享条款，或换用权属明确的素材后重新出包。仅保留署名或免费提供下载，不能解决许可版本差异。不要只移除亮色目录：它也是加载器的默认回退。
+亮色 `controls.png` 同时包含 Modernity 和 AE2 图案。上表按来源分别列明原协议，不对整张图集另行授权。Modernity 亮色素材的许可正文与徽章标注不一致，分发混合图集时请核对上游条款。
 
 独立的容器整理图标是项目自绘的备用图，不是 Inventory Bogo Sorter 的图案。见[亮色图标](<../resourcepacks/default/assets/inventorycontainersorter/notice.txt>)、[暗色图标](<../resourcepacks/modernity_dark/assets/inventorycontainersorter/notice.txt>)及包内 `licenses/Modernity-GTNH-Sorting.txt`。Inventory Bogo Sorter 提供排序思路参考；可选的 `BogoSorterJar` 只从玩家本机读取图标，不随包提供该 JAR 或其图标。
 
@@ -37,4 +37,4 @@
 
 1. 用 `dotnet list src/InventoryRuleSorter/InventoryRuleSorter.csproj package --include-transitive` 对比上表和最终 ZIP。标准包应只有两个本项目 DLL 与三项运行库，不含游戏、加载器或测试程序集。
 2. 确认根目录 `LICENSE`、`licenses/`、本清单和两个主题各自的两份 `notice.txt` 齐全。更换依赖、材质或预览编译选项后要重新核对，不能沿用旧结论。
-3. 对外发布前解决上文的材质问题。发布页分别标明原创代码与第三方素材的许可，保留来源链接。
+3. 发布页分别标明原创代码与第三方材质的许可，保留来源和原协议链接。

@@ -1,6 +1,6 @@
 # 其他 Mod 使用积木图 API
 
-`InventoryRuleSorter.RuleGraphV1` 从插件 **0.2.0** 开始提供，**0.3.0** 起增加输入源、条件、文本与正则积木。调用方引用发布包的 `InventoryRuleSorter.dll`，并在自己的插件类上声明 `[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.2.0")]`。写好积木和连线后，可以把同一张图用作排序规则或自定义标签。该接口供已有 Mod 在内存中构造条件。游戏和磁盘上的新规则使用标准 JavaScript 函数 `matches(item, context)`。
+发布版 **0.1.0** 包含 `InventoryRuleSorter.RuleGraphV1` 及输入源、条件、文本与正则积木。调用方引用发布包的 `InventoryRuleSorter.dll`，并在自己的插件类上声明 `[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.1.0")]`。同号的早期开发包不含此接口。写好积木和连线后，可以把同一张图用作排序规则或自定义标签。该接口供已有 Mod 在内存中构造条件。游戏和磁盘上的新规则使用标准 JavaScript 函数 `matches(item, context)`。
 
 ## 示例一：让医疗用品排在前面
 
