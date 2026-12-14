@@ -19,7 +19,7 @@ internal sealed partial class RuleEditor
         """;
     private const string MaterialsTagScript = """
         function matches(item, context) {
-            return !context.group('工具') && !context.group('装备') && item.isRecipeMaterial;
+            return !context.group('./rules/scripts/tool.js') && !context.group('./rules/scripts/equipment.js') && item.isRecipeMaterial;
         }
         """;
     private static readonly char[] TagLineBreaks = { '\r', '\n' };
@@ -30,7 +30,7 @@ internal sealed partial class RuleEditor
     private Vector2 tagListScroll, tagIdsScroll, tagScriptScroll;
     private readonly GUIContent tagTextContent = new();
     private GUIStyle? measuredTagStyle;
-    private float tagTextHeight;
+    private float tagTextHeight, measuredTagWidth;
 
     private void ResetCustomTagsPage()
     {
@@ -56,21 +56,21 @@ internal sealed partial class RuleEditor
 
     private void DrawCustomTagsPage()
     {
-        theme.Surface(new Rect(14, 75, 244, 371), "well", theme.Well);
-        theme.Surface(new Rect(270, 75, 544, 371), "well", theme.Well);
-        GUI.Label(new Rect(25, 82, 137, 26), T("Custom tags", "自定义标签"), theme.Heading);
-        if (theme.Click(new Rect(166, 82, 81, 27), T("+ New", "+ 新建")) && CommitCustomTagDraft())
+        theme.Surface(new Rect(14, 75, 244, 371), "input", theme.Well);
+        theme.Surface(new Rect(270, 75, 544, 371), "input", theme.Well);
+        GUI.Label(new Rect(25, 82, 137, 26), T("tag.title"), theme.Heading);
+        if (theme.Click(new Rect(166, 82, 81, 27), T("tag.new")) && CommitCustomTagDraft())
         {
             GUI.FocusControl(null);
             SelectTag(-1, create: true);
         }
 
         var list = new Rect(24, 118, 224, 270);
-        tagListScroll = GUI.BeginScrollView(list, tagListScroll, new Rect(0, 0, 201, customTags.Count * RowHeight));
+        tagListScroll = theme.BeginList(list, tagListScroll, customTags.Count * RowHeight);
         for (int i = 0; i < customTags.Count; i++)
         {
-            string name = customTags[i].Name;
-            if (theme.Click(new Rect(1, i * RowHeight + 1, 198, 28), name, selected: tagIndex == i, tooltip: name) &&
+            string name = Text.TagName(customTags[i]);
+            if (theme.Click(new Rect(1, i * RowHeight + 1, 198, 28), name, selected: tagIndex == i, tooltip: Text.TagHint(customTags[i])) &&
                 i != tagIndex && CommitCustomTagDraft())
             {
                 GUI.FocusControl(null);
@@ -78,68 +78,69 @@ internal sealed partial class RuleEditor
                 break;
             }
         }
-        GUI.EndScrollView();
+        theme.EndList();
         if (customTags.Count == 0)
-            GUI.Label(new Rect(26, 120, 215, 42), T("No custom tags yet.", "尚无自定义标签。"), theme.Hint);
-        GUI.Label(new Rect(25, 391, 221, 45), T("Game tags are separate, even when names match.", "同名的原版标签和自定义标签互不影响。"), theme.Hint);
+            GUI.Label(new Rect(26, 120, 215, 42), T("tag.empty"), theme.Hint);
+        GUI.Label(new Rect(25, 391, 221, 45), T("tag.separate"), theme.Hint);
 
         if (tagIndex < 0 && !creatingTag)
         {
-            GUI.Label(new Rect(283, 85, 517, 28), T("Select or create a tag", "选择或新建标签"), theme.Heading);
+            GUI.Label(new Rect(283, 85, 517, 28), T("tag.select"), theme.Heading);
             return;
         }
 
         bool visual = !creatingTag && customTags[tagIndex].Distance != null;
-        CustomTag? builtIn = creatingTag ? null : BuiltInTags.Find(customTags[tagIndex].Name);
-        GUI.Label(new Rect(283, 83, 310, 27), creatingTag ? T("New tag", "新建标签") : T("Edit tag", "编辑标签"), theme.Heading);
+        CustomTag? builtIn = creatingTag ? null : BuiltInTags.Find(customTags[tagIndex].Reference);
+        GUI.Label(new Rect(283, 83, 310, 27), creatingTag ? T("tag.create") : T("tag.edit"), theme.Heading);
         string removeLabel = builtIn == null
-            ? (confirmTagRemoval ? T("Confirm removal", "确认移除") : T("Remove tag", "移除标签"))
-            : (confirmTagRemoval ? T("Confirm reset", "确认恢复") : T("Reset to default", "恢复默认"));
+            ? (confirmTagRemoval ? T("tag.confirmRemove") : T("tag.remove"))
+            : (confirmTagRemoval ? T("tag.confirmReset") : T("tag.reset"));
         if (!creatingTag && theme.Click(new Rect(660, 82, 141, 26), removeLabel,
-            enabled: builtIn == null || !ReferenceEquals(builtIn, customTags[tagIndex])) && RequestTagRemoval(builtIn))
+            enabled: builtIn == null || (!customTags[tagIndex].ExternalDefault && !ReferenceEquals(builtIn, customTags[tagIndex]))) && RequestTagRemoval(builtIn))
         {
             GUI.FocusControl(null);
             return;
         }
-        GUI.Label(new Rect(283, 117, 65, 27), T("Name", "名称"), theme.Body);
+        GUI.Label(new Rect(283, 117, 65, 27), T("tag.nameLabel"), theme.Body);
         if (builtIn == null)
         {
             GUI.SetNextControlName("irs-tag-name");
-            UpdateTagText(ref tagName, GUI.TextField(new Rect(349, 117, 452, 27), tagName, theme.TextField));
+            string label = !creatingTag && tagName == customTags[tagIndex].Name ? Text.TagName(customTags[tagIndex]) : tagName;
+            string edited = GUI.TextField(new Rect(349, 117, 452, 27), label, theme.TextField);
+            if (edited != label) UpdateTagText(ref tagName, edited);
         }
-        else GUI.Label(new Rect(349, 117, 452, 27), tagName, theme.Body);
+        else GUI.Label(new Rect(349, 117, 452, 27), Text.TagName(customTags[tagIndex]), theme.Body);
         if (visual)
         {
-            GUI.Label(new Rect(283, 150, 518, 34), T("Visual JavaScript · classifyItem(item, context) and score(distance)",
-                "视觉排序 JavaScript · classifyItem 分类，score 评分"), theme.Hint);
+            GUI.Label(new Rect(283, 150, 518, 34), T("tag.visualHint"), theme.Hint);
             DrawTagTextArea(new Rect(283, 187, 518, 209), ref tagScript, ref tagScriptScroll, "irs-tag-js");
         }
         else DrawMembershipTag();
 
-        if (theme.Click(new Rect(530, 406, 128, 28), T("Discard edits", "撤销编辑"), enabled: TagHasEdits || creatingTag || confirmTagRemoval))
+        if (theme.Click(new Rect(530, 406, 128, 28), T("tag.discard"), enabled: TagHasEdits || creatingTag || confirmTagRemoval))
         {
             GUI.FocusControl(null);
             int index = creatingTag && customTags.Count > 0 ? 0 : tagIndex;
             SelectTag(index);
         }
-        if (theme.Click(new Rect(664, 406, 137, 28), T("Apply tag", "应用到草稿"), enabled: TagHasEdits,
-            tooltip: T("Keep this tag in the draft until Save changes.", "暂存此标签，点击“保存更改”后写入配置。")) && CommitCustomTagDraft())
+        if (theme.Click(new Rect(664, 406, 137, 28), T("tag.apply"), enabled: TagHasEdits,
+            tooltip: T("tag.applyHint")) && CommitCustomTagDraft())
             GUI.FocusControl(null);
     }
 
     private void DrawMembershipTag()
     {
-        if (theme.Click(new Rect(283, 154, 251, 28), T("Item IDs", "静态物品 ID"), selected: !editingTagScript))
+        if (theme.Click(new Rect(283, 154, 251, 28), T("tag.ids"), selected: !editingTagScript))
         { editingTagScript = false; GUI.FocusControl(null); }
-        if (theme.Click(new Rect(540, 154, 261, 28), "JavaScript", selected: editingTagScript))
+        if (theme.Click(new Rect(540, 154, 261, 28), T("tag.script"), selected: editingTagScript))
         { editingTagScript = true; GUI.FocusControl(null); }
         if (editingTagScript)
         {
-            GUI.Label(new Rect(283, 184, 518, 34), T("matches(item, context) checks unlisted items. Leave blank for IDs only.", "未列出的物品由 matches(item, context) 判断；留空则只匹配静态 ID。"), theme.Hint);
+            GUI.Label(new Rect(283, 184, 518, 34), T("tag.scriptHint"), theme.Hint);
             DrawTagTextArea(new Rect(283, 219, 518, 140), ref tagScript, ref tagScriptScroll, "irs-tag-js");
-            GUI.Label(new Rect(283, 367, 150, 28), T("Script examples", "脚本示例"), theme.Body);
-            bool tools = theme.Click(new Rect(440, 367, 176, 28), T("Recipe tools", "配方工具"), tooltip: T("Replace the script with the recipe tools example.", "用配方工具示例替换当前脚本。"));
-            bool materials = theme.Click(new Rect(622, 367, 179, 28), T("Recipe materials", "配方材料"), tooltip: T("Replace the script with the recipe materials example.", "用配方材料示例替换当前脚本。"));
+            GUI.Label(new Rect(283, 367, 150, 28), T("tag.examples"), theme.Body);
+            bool tools = theme.Click(new Rect(440, 367, 176, 28), T("tag.tools"), tooltip: T("tag.toolsHint"));
+            bool materials = theme.Click(new Rect(622, 367, 179, 28), T("tag.materials"), tooltip: T("tag.materialsHint"));
             if (tools || materials)
             {
                 GUI.FocusControl(null);
@@ -149,7 +150,7 @@ internal sealed partial class RuleEditor
         }
         else
         {
-            GUI.Label(new Rect(283, 184, 518, 34), T("One ID per line. Listed IDs always match, even if the script excludes them.", "每行一个物品 ID，可填写未加载的 ID。静态 ID 始终匹配，优先于脚本。"), theme.Hint);
+            GUI.Label(new Rect(283, 184, 518, 34), T("tag.idsHint"), theme.Hint);
             DrawTagTextArea(new Rect(283, 219, 518, 177), ref tagIdsText, ref tagIdsScroll, "irs-tag-ids");
         }
     }
@@ -164,16 +165,20 @@ internal sealed partial class RuleEditor
 
     private void DrawTagTextArea(Rect view, ref string value, ref Vector2 scroll, string control)
     {
-        float width = view.width - 20;
+        theme.Surface(view, GUI.GetNameOfFocusedControl() == control ? "inputFocused" : "input", theme.Well);
+        view = new Rect(view.x + 3, view.y + 3, view.width - 6, view.height - 6);
+        // Keep the text wrapping width stable as the scrollbar appears or disappears.
+        float width = view.width - (EditorTheme.ScrollbarWidth + 6);
         GUIStyle style = theme.TextArea;
-        if (measuredTagStyle != style || tagTextContent.text != value)
+        if (measuredTagStyle != style || measuredTagWidth != width || tagTextContent.text != value)
         {
             tagTextContent.text = value;
             measuredTagStyle = style;
+            measuredTagWidth = width;
             tagTextHeight = style.CalcHeight(tagTextContent, width) + style.lineHeight;
         }
         var area = new Rect(0, 0, width, Mathf.Max(view.height, tagTextHeight));
-        scroll = GUI.BeginScrollView(view, scroll, area, false, true);
+        scroll = theme.BeginScroll(view, scroll, area.height);
         GUI.SetNextControlName(control);
         string text = GUI.TextArea(area, value, style);
         GUI.EndScrollView();
@@ -186,12 +191,12 @@ internal sealed partial class RuleEditor
         string name = tagName.Trim();
         if (name.Length == 0)
         {
-            error = T("Enter a tag name, or discard this edit.", "请输入标签名称，或撤销此次编辑。");
+            error = T("tag.enterName");
             return false;
         }
-        if (customTags.Where((_, i) => i != tagIndex).Any(tag => KeyComparer.Equals(tag.Name, name)))
+        if (customTags.Where((_, i) => i != tagIndex).Any(tag => tag.MatchesKey(name)))
         {
-            error = T($"A custom tag named ‘{name}’ already exists.", $"自定义标签“{name}”已存在。");
+            error = T("tag.nameTaken", name);
             return false;
         }
         CustomTag? original = creatingTag ? null : customTags[tagIndex];
@@ -200,17 +205,19 @@ internal sealed partial class RuleEditor
         CustomTag replacement;
         try
         {
-            if (original?.Distance != null) replacement = CustomTag.Visual(name, tagScript);
+            string? reference = original?.Reference == original?.Name ? null : original?.Reference;
+            if (original?.Distance != null) replacement = CustomTag.Visual(name, tagScript, reference);
             else
             {
                 var condition = tagScript == initialTagScript ? original?.Condition : string.IsNullOrWhiteSpace(tagScript) ? null : DynamicTagCondition.FromJavaScript(tagScript);
-                replacement = new CustomTag(name, tagIdsText.Split(TagLineBreaks, StringSplitOptions.RemoveEmptyEntries), condition);
+                replacement = new CustomTag(name, tagIdsText.Split(TagLineBreaks, StringSplitOptions.RemoveEmptyEntries), condition, reference);
             }
         }
         catch (Exception ex) when (ex is ArgumentException || ex is FormatException)
         {
             editingTagScript = true;
-            error = T("JavaScript: ", "脚本错误：") + ex.Message;
+            error = T("tag.scriptError", Text.Diagnostic(ex, "tag.invalidScript"));
+            warn?.Invoke($"Invalid script for tag '{name}': {ex}");
             return false;
         }
         bool keepScriptTab = editingTagScript;
@@ -238,7 +245,7 @@ internal sealed partial class RuleEditor
             tag.Distance?.References.Contains(reference, KeyComparer) == true);
         if (owner != null)
         {
-            error = T($"Remove the reference to ‘{name}’ from the script in ‘{owner.Name}’ first.", $"请先从标签“{owner.Name}”的脚本中移除对“{name}”的引用。");
+            error = T("tag.usedByTag", Text.TagName(customTags[tagIndex]), Text.TagName(owner));
             return true;
         }
         foreach (SortRule rule in rules)
@@ -246,8 +253,7 @@ internal sealed partial class RuleEditor
             if (rule.Kind != RuleKind.Group) continue;
             RuleGroup? group = rule.Groups.FirstOrDefault(g => UsesTag(g.Condition));
             if (group == null) continue;
-            error = T($"Remove the reference to ‘{name}’ from the script in ‘{DisplayName(rule)} / {group.Name}’ first.",
-                $"请先从规则“{DisplayName(rule)}”的分组“{group.Name}”脚本中移除对“{name}”的引用。");
+            error = T("tag.usedByGroup", Text.TagName(customTags[tagIndex]), DisplayName(rule), Text.GroupName(group, customTags));
             return true;
         }
         return false;
@@ -263,14 +269,16 @@ internal sealed partial class RuleEditor
             return true;
         }
 
-        string name = customTags[tagIndex].Name;
-        SortRule? rule = rules.Find(r => KeyComparer.Equals(r.VisualTagName, name) || r.Groups.Any(g => ReferencesTag(g, name)));
+        var selected = customTags[tagIndex];
+        string name = selected.Name;
+        SortRule? rule = rules.Find(r => (r.VisualTagReference is string key && selected.MatchesKey(key)) ||
+            r.Groups.Any(g => ReferencesTag(g, name) || ReferencesTag(g, selected.Reference)));
         if (rule != null)
         {
-            error = T($"Remove the reference to ‘{name}’ from rule ‘{DisplayName(rule)}’ first.", $"请先从规则“{DisplayName(rule)}”移除对“{name}”的引用。");
+            error = T("tag.usedByRule", Text.TagName(selected), DisplayName(rule));
             return false;
         }
-        if (ScriptReferencesTag(name)) return false;
+        if (ScriptReferencesTag(name) || (selected.Reference != name && ScriptReferencesTag(selected.Reference))) return false;
         if (!confirmTagRemoval) { confirmTagRemoval = true; error = null; return false; }
         customTags.RemoveAt(tagIndex);
         SelectTag(Math.Min(tagIndex, customTags.Count - 1));
@@ -299,7 +307,7 @@ internal sealed partial class RuleEditor
                     .Select(value => KeyComparer.Equals(value, oldName) ? newName : value).ToArray();
                 return new RuleGroup(group.Name, match);
             });
-            rules[i] = new SortRule(groups, rule.Descending, rule.DisplayName);
+            rules[i] = new SortRule(groups, rule.Descending, rule.DisplayName) { SourcePath = rule.SourcePath };
         }
     }
 }

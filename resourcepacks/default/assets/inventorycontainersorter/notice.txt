@@ -1,0 +1,3 @@
+Original standalone sorting glyph for Inventory Container Sorter.
+The filename upgrade_sorting.png is retained for pack compatibility.
+External Inventory Bogo Sorter artwork is read locally and is not bundled.

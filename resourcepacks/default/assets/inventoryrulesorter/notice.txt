@@ -1,29 +1,34 @@
 Inventory Rule Sorter GUI textures
 
-Settings gear: Modernity-GTNH contributors, GregTech METALLIC gearGt.png
-https://github.com/ModernityGTNH/Modernity-GTNH/blob/584fff9888e014ef470d94f019f20a8d0f63be53/assets/gregtech/textures/items/materialicons/METALLIC/gearGt.png
-The transparent one-pixel margin was trimmed. See the source pack LICENSE.md
-and DETAILED_LIST_OF_TEXTURES_LICENSING.md for per-texture terms.
+The settings sliders, close mark and dropdown arrows are original pixel masks
+for this editor. The unused slot's right and bottom edges use the panel outline.
+External Inventory Bogo Sorter icons, when configured, are not bundled here.
 
 Panel and buttons: Modernity-GTNH-UI contributors, assets/nei/textures/gui/recipebg.png
 and assets/minecraft/textures/gui/widgets.png, via the local Not Enough Items
 recipe_background.png and button_backgrounds.png sheets. Cropped the visible
-frame and widget rows; adapted bevels for pressed, selected and primary faces.
+frame and widget rows; adapted the pressed bevel. Selected and primary buttons
+reuse the hover row. Earlier alternate bevels remain unused in the sheet.
+The scrollbar.png track and thumb follow the vertical NEI Modernity frames
+(scroll_vertical_track and scroll_vertical_thumb), repacked for this editor.
 https://github.com/ModernityGTNH/Modernity-GTNH-UI/tree/10b9e676c2cb45ac5cee2c1df3285bf085ad53f6
 The UI license text specifies CC BY-NC-SA 4.0 (README badge links to 3.0).
 https://creativecommons.org/licenses/by-nc-sa/4.0/
 
-The well retains the Modernity-GTNH-UI AE2 terminal.png slot. The switch and
+The sheet retains the Modernity-GTNH-UI AE2 terminal.png slot. The switch and
 input frames use Applied Energistics 2 checkbox.png and text_field.png via
 the local Not Enough Items toggle_and_radio.png and search_and_tooltip.png.
-The header reuses the input frame. The focus rim uses the widget blue.
+The header and content areas reuse the input frame. The focus rim uses the widget blue.
 https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/f0ee8bf4bf35431b9f43788401aa609ca2adbcef/src/main/resources/assets/ae2/textures/guis
 
-Credit: Modernity-GTNH-UI contributors and Applied Energistics 2.
+Applied Energistics 2 GUI artwork only (not the entire controls.png atlas):
 Copyright (c) 2020 Ridanisaurus Rid and (c) 2013-2020 AlgorithmX2 et al.
 License: Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported
 https://creativecommons.org/licenses/by-nc-sa/3.0/
 https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode
 
 These cropped frames are repacked into controls.png for non-commercial use.
-Retain the applicable source credits and share-alike terms for the artwork.
+Each source's artwork retains its original license and share-alike terms.
+Keep the credits, license links and modification notes above. No single
+license is assigned to the entire atlas. See docs/en/THIRD_PARTY_NOTICES.md
+or docs/zh_cn/THIRD_PARTY_NOTICES.md.

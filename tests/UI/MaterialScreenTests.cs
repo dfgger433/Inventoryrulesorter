@@ -16,6 +16,8 @@ public sealed class MaterialScreenTests
     private static readonly string Packs = Path.Combine(AppContext.BaseDirectory, "resourcepacks");
     private const string ContainerScreen = "assets/inventorycontainersorter/screens/containers/container.json";
     private const string ContainerIcon = "assets/inventorycontainersorter/textures/gui/container/upgrade_sorting.png";
+    private const string ScrollbarAtlas = "assets/inventoryrulesorter/textures/gui/editor/scrollbar.png";
+    private static readonly string[] ScrollbarFrames = { "scrollTrack", "scrollThumb" };
 
     /// <summary>The dropdown keeps a default choice even with missing or malformed packs.</summary>
     [TestMethod]
@@ -23,20 +25,22 @@ public sealed class MaterialScreenTests
     {
         var shipped = MaterialScreen.Discover(Packs, message => Assert.Fail(message));
         Assert.AreEqual("default", shipped[0].Id);
-        Assert.AreEqual("Modernity 亮色", shipped[0].Name(true));
-        Assert.AreEqual("Modernity Dark", shipped.Single(x => x.Id == "modernity_dark").Name(false));
+        Assert.AreEqual("Modernity 亮色", shipped[0].Name("zh_cn"));
+        Assert.AreEqual("Modernity Dark", shipped.Single(x => x.Id == "modernity_dark").Name("en_us"));
+        Assert.AreEqual("Modernity Light", shipped[0].Name("fr_fr"));
         var temp = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "styles-" + Guid.NewGuid().ToString("N")));
         try
         {
             Add("broken", "{");
             Add("a", "{\"name\":\"A\"}");
             Add("bad.id", "{\"name\":\"Invalid directory\"}");
-            Add("z", "{\"name\":{\"zh_cn\":\"末尾\"}}");
+            Add("z", "{\"name\":{\"zh_cn\":\"末尾\",\"fr-FR\":\"Dernier\"}}");
             var styles = MaterialScreen.Discover(temp.FullName, null);
             CollectionAssert.AreEqual(new[] { "default", "a", "z" }, styles.Select(x => x.Id).ToArray());
-            Assert.AreEqual("A", styles[1].Name(true));
-            Assert.AreEqual("末尾", styles[2].Name(true));
-            Assert.AreEqual("z", styles[2].Name(false));
+            Assert.AreEqual("A", styles[1].Name("zh_cn"));
+            Assert.AreEqual("末尾", styles[2].Name("zh_cn"));
+            Assert.AreEqual("Dernier", styles[2].Name("fr_fr"));
+            Assert.AreEqual("z", styles[2].Name("en_us"));
         }
         finally { temp.Delete(true); }
 
@@ -87,28 +91,37 @@ public sealed class MaterialScreenTests
             StringAssert.Matches(relative, new Regex(@"\A[a-z][a-z0-9_]{1,63}/(?:screens/[a-z0-9_./-]+\.json|textures/gui/[a-z0-9_./-]+\.png|notice\.txt)\z"));
         }
 
-        CheckImages(MaterialScreen.Editor(Packs, id, message => Assert.Fail(message)), "assets/inventoryrulesorter/screens/editors/rule_editor.json",
+        var editor = MaterialScreen.Editor(Packs, id, message => Assert.Fail(message));
+        CheckImages(editor, "assets/inventoryrulesorter/screens/editors/rule_editor.json",
             "assets/inventoryrulesorter/textures/gui/editor/controls.png");
         CheckImages(MaterialScreen.Container(Packs, id, message => Assert.Fail(message)), ContainerScreen, ContainerIcon);
-        var editor = MaterialScreen.Editor(Packs, id, null);
         foreach (string key in new[] { "closeIcon", "arrowUp", "arrowDown", "sortIcon" })
             Assert.IsTrue(editor.Sources(key).First().Mask, key);
         foreach (var phase in Enum.GetValues<ButtonPhase>())
             Assert.IsTrue(editor.Sources(ButtonVisual.Frame(phase, false, false)).First().Border > 0);
         Assert.AreEqual(18, editor.Sources("buttonPressed").First().Height);
+        var track = editor.Sources("scrollTrack").First();
+        var thumb = editor.Sources("scrollThumb").First();
+        Assert.AreEqual((16, 22, 4, 3), (track.Width, track.Height, track.Border, track.BorderY));
+        Assert.AreEqual((12, 18, 2, 2), (thumb.Width, thumb.Height, thumb.Border, thumb.BorderY));
+        Assert.IsFalse(editor.Sources("scrollThumbHover").Any());
+        Assert.IsFalse(editor.Sources("scrollThumbPressed").Any());
 
         void CheckImages(MaterialScreen screen, string definition, string texture)
         {
             var images = (JObject)JObject.Parse(File.ReadAllText(Path.Combine(pack, definition)))["images"]!;
             Assert.IsNotNull(images["sortIcon"]);
-            byte[] png = File.ReadAllBytes(Path.Combine(pack, texture));
-            Assert.IsTrue(png.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }));
-            int width = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16));
-            int height = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20));
+            if (definition != ContainerScreen)
+                foreach (string key in ScrollbarFrames) Assert.IsNotNull(images[key], key);
             foreach (var entry in images.Properties())
             {
                 var source = screen.Sources(entry.Name).First();
-                Assert.AreEqual(texture, Path.GetRelativePath(pack, source.Path).Replace('\\', '/'), entry.Name);
+                string expected = ScrollbarFrames.Contains(entry.Name) ? ScrollbarAtlas : texture;
+                Assert.AreEqual(expected, Path.GetRelativePath(pack, source.Path).Replace('\\', '/'), entry.Name);
+                byte[] png = File.ReadAllBytes(Path.Combine(pack, expected));
+                Assert.IsTrue(png.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }));
+                int width = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16));
+                int height = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20));
                 Assert.IsTrue(source.Fits(width, height), entry.Name);
             }
         }

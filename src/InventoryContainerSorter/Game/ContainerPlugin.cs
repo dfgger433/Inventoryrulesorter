@@ -11,8 +11,8 @@ using UnityEngine.UI;
 
 namespace InventoryContainerSorter;
 
-[BepInPlugin(Guid, "Inventory Container Sorter", "0.13.0")]
-[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.13.0")]
+[BepInPlugin(Guid, "Inventory Container Sorter", "0.1.0")]
+[BepInDependency("casualtiesunknown.inventoryrulesorter", "0.1.0")]
 internal sealed class ContainerPlugin : BaseUnityPlugin
 {
     private const string Guid = "casualtiesunknown.inventorycontainersorter";

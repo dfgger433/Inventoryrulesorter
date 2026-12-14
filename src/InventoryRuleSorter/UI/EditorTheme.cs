@@ -9,24 +9,28 @@ namespace InventoryRuleSorter;
 
 internal sealed class EditorTheme : IDisposable
 {
+    // Unity reserves the current skin's track width plus its left margin.
+    internal static float ScrollbarWidth => GUI.skin.verticalScrollbar.fixedWidth + GUI.skin.verticalScrollbar.margin.left;
     private static readonly string[] Keys =
     {
-        "panel", "header", "well", "button", "buttonHover", "buttonPressed", "buttonDisabled", "selected", "primary", "sortIcon",
-        "toggleOff", "toggleOffHover", "toggleOn", "toggleOnHover", "input", "inputFocused", "closeIcon", "arrowDown", "arrowUp"
+        "panel", "header", "button", "buttonHover", "buttonPressed", "buttonDisabled", "selected", "primary", "sortIcon",
+        "toggleOff", "toggleOffHover", "toggleOn", "toggleOnHover", "input", "inputFocused", "closeIcon", "arrowDown", "arrowUp",
+        "scrollTrack", "scrollThumb", "scrollThumbHover", "scrollThumbPressed"
     };
     private readonly string root;
     private readonly Action<string>? warn;
     private readonly Dictionary<string, Slice> images = new Dictionary<string, Slice>(StringComparer.Ordinal);
-    private Font? chineseFont;
-    private bool triedChineseFont;
+    private Font? interfaceFont;
+    private bool triedInterfaceFont;
     private readonly (byte[]? Settings, byte[]? Sort) localIcons;
     internal List<MaterialScreen.Style> Styles { get; }
     internal MaterialScreen.Style CurrentStyle { get; private set; } = null!;
     internal string SelectedPack => CurrentStyle.Id;
     private bool initialized;
-    private bool styleChinese;
+    internal SorterText Text { get; }
     private bool dark;
     private GUIStyle caption = GUIStyle.none;
+    private GUISkin? scrollSkin, scrollSource;
     private int pressedId;
     private bool outsideList;
     internal GUIStyle Title { get; private set; } = GUIStyle.none;
@@ -45,9 +49,10 @@ internal sealed class EditorTheme : IDisposable
     private static Color Secondary(bool isDark) => isDark ? new Color32(207, 206, 224, 255) : new Color32(61, 56, 81, 255);
     private bool IsDarkSurface(string key) => images.TryGetValue(key, out Slice? slice) ? slice.Dark : dark;
 
-    internal EditorTheme(string pluginDirectory, Action<string>? warn, string iconJar = "")
+    internal EditorTheme(string pluginDirectory, Action<string>? warn, string iconJar, string language)
     {
         this.warn = warn;
+        Text = new SorterText(pluginDirectory, language, Locale.currentLangName, warn);
         root = Path.Combine(pluginDirectory, "resourcepacks");
         Styles = MaterialScreen.Discover(root, warn);
         localIcons = BogoIcons.Read(iconJar, warn);
@@ -84,25 +89,29 @@ internal sealed class EditorTheme : IDisposable
         if (sort != null) images.Add("containerIcon", sort);
     }
 
-    internal void InitializeStyles(bool chinese)
+    internal void InitializeStyles()
     {
-        if (initialized && styleChinese == chinese) return;
+        if (initialized) return;
         initialized = true;
-        styleChinese = chinese;
-        if (chinese && !triedChineseFont)
+        // A single menu can show several scripts at once, regardless of the active language.
+        if (!triedInterfaceFont)
         {
-            triedChineseFont = true;
-            try { chineseFont = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "Noto Sans CJK SC", "SimHei", "WenQuanYi Zen Hei" }, 16); }
-            catch (Exception exception) { warn?.Invoke($"Could not create a Chinese font for the sort editor: {exception.Message}"); }
+            triedInterfaceFont = true;
+            try
+            {
+                interfaceFont = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Microsoft YaHei", "Yu Gothic", "Malgun Gothic",
+                    "Noto Sans", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Sans CJK KR", "SimHei", "WenQuanYi Zen Hei", "Segoe UI Symbol" }, 16);
+            }
+            catch (Exception exception) { warn?.Invoke($"Could not create an interface font: {exception.Message}"); }
         }
 
-        Font font = chinese && chineseFont ? chineseFont! : GUI.skin.font;
+        Font font = interfaceFont ? interfaceFont! : GUI.skin.font;
         bool headerDark = IsDarkSurface("header");
-        bool wellDark = IsDarkSurface("well");
+        bool inputDark = IsDarkSurface("input");
         Title = Label(font, 23, FontStyle.Bold, Foreground(headerDark));
-        Heading = Label(font, 16, FontStyle.Bold, Foreground(wellDark));
-        Body = Label(font, 14, FontStyle.Normal, Foreground(wellDark));
-        Hint = Label(font, 13, FontStyle.Normal, Secondary(wellDark), true);
+        Heading = Label(font, 16, FontStyle.Bold, Foreground(inputDark));
+        Body = Label(font, 14, FontStyle.Normal, Foreground(inputDark));
+        Hint = Label(font, 13, FontStyle.Normal, Secondary(inputDark), true);
         FooterHint = Label(font, 13, FontStyle.Normal, Secondary(IsDarkSurface("panel")), true);
         Error = Label(font, 13, FontStyle.Bold, IsDarkSurface("panel") ? new Color32(255, 203, 203, 255) : new Color32(110, 20, 35, 255), true);
         TextField = InputStyle(font, multiline: false);
@@ -119,16 +128,65 @@ internal sealed class EditorTheme : IDisposable
     }
 
     // Capture the pointer in parent coordinates before Unity translates it into scrolled content.
-    internal Vector2 BeginList(Rect view, Vector2 scroll, Rect content)
+    internal Vector2 BeginList(Rect view, Vector2 scroll, float contentHeight)
     {
-        outsideList = !view.Contains(Event.current.mousePosition);
-        return GUI.BeginScrollView(view, scroll, content, false, content.height > view.height);
+        var client = view;
+        if (contentHeight > view.height) client.width -= ScrollbarWidth;
+        outsideList = !client.Contains(Event.current.mousePosition);
+        return BeginScroll(view, scroll, contentHeight);
     }
 
     internal void EndList()
     {
         outsideList = false;
         GUI.EndScrollView();
+    }
+
+    internal Vector2 BeginScroll(Rect view, Vector2 scroll, float contentHeight)
+    {
+        // Unity resolves the thumb and arrow styles by name on the current skin. Scope that
+        // lookup to this call so neither the editor contents nor the game inherit it.
+        var previous = GUI.skin;
+        if (scrollSource != previous || !scrollSkin)
+        {
+            if (scrollSkin) UnityEngine.Object.Destroy(scrollSkin);
+            scrollSkin = CreateScrollSkin(previous);
+            scrollSource = previous;
+        }
+        try
+        {
+            GUI.skin = scrollSkin!;
+            // These are vertical-only views. Match the viewport's width so wheel events
+            // cannot introduce a horizontal offset inside Unity's scroll state.
+            float width = view.width - (contentHeight > view.height ? ScrollbarWidth : 0);
+            var content = new Rect(0, 0, width, Mathf.Max(contentHeight, view.height));
+            return GUI.BeginScrollView(view, new Vector2(0, scroll.y), content, false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+        }
+        finally { GUI.skin = previous; }
+    }
+
+    private GUISkin CreateScrollSkin(GUISkin original)
+    {
+        // As in NEI, retain the game's named styles, margins, arrow sizes and drag geometry.
+        var skin = UnityEngine.Object.Instantiate(original);
+        skin.hideFlags = HideFlags.HideAndDontSave;
+        skin.verticalScrollbar = ScrollFrame(original.verticalScrollbar, "scrollTrack");
+        skin.verticalScrollbarThumb = ScrollFrame(original.verticalScrollbarThumb, "scrollThumb");
+        return skin;
+
+        GUIStyle ScrollFrame(GUIStyle basis, string key)
+        {
+            var style = new GUIStyle(basis);
+            if (!images.TryGetValue(key, out var image)) return style;
+            style.border = new RectOffset(image.Border, image.Border, image.BorderY, image.BorderY);
+            var hover = images.TryGetValue(key + "Hover", out var over) ? over.Texture : image.Texture;
+            var pressed = images.TryGetValue(key + "Pressed", out var down) ? down.Texture : hover;
+            style.normal.background = style.onNormal.background = image.Texture;
+            style.hover.background = style.onHover.background = hover;
+            style.active.background = style.onActive.background = pressed;
+            style.focused.background = style.onFocused.background = image.Texture;
+            return style;
+        }
     }
 
     private bool Handle(Rect rect, bool enabled, out ButtonPhase phase, string? tooltip = null)
@@ -167,7 +225,7 @@ internal sealed class EditorTheme : IDisposable
         string key = on ? (hover ? "toggleOnHover" : "toggleOn") : (hover ? "toggleOffHover" : "toggleOff");
         if (images.TryGetValue(key, out Slice? image))
         {
-            var face = ButtonVisual.Face(rect, phase);
+            var face = ButtonVisual.Artwork(rect, phase);
             var content = new GUIContent(label);
             float width = Body.CalcSize(content).x + 2;
             float x = face.center.x - (54 + width) / 2;
@@ -185,13 +243,13 @@ internal sealed class EditorTheme : IDisposable
         return clicked;
     }
 
-    internal bool SettingsButton(Rect rect) => IconButton(rect, "sortIcon", "Edit");
-    internal bool SortButton(Rect rect, bool enabled) => IconButton(rect, "containerIcon", "Sort", enabled);
+    internal bool SettingsButton(Rect rect) => IconButton(rect, "sortIcon", Text.Get("backpack.edit"));
+    internal bool SortButton(Rect rect, bool enabled) => IconButton(rect, "containerIcon", Text.Get("container.sort"), enabled);
     internal bool CloseButton(Rect rect, string hint) => IconButton(rect, "closeIcon", "×", tooltip: hint);
 
     private bool IconButton(Rect rect, string key, string fallback, bool enabled = true, string? tooltip = null)
     {
-        if (!initialized) InitializeStyles(false);
+        InitializeStyles();
         bool clicked = Handle(rect, enabled, out var phase, tooltip);
         Paint(rect, phase, fallback, icon: key);
         return clicked;
@@ -206,9 +264,9 @@ internal sealed class EditorTheme : IDisposable
 
     internal void PreviewIcons(Rect rect, ButtonPhase phase)
     {
-        Paint(rect, phase, "Edit", icon: "sortIcon");
+        Paint(rect, phase, Text.Get("backpack.edit"), icon: "sortIcon");
         rect.x += rect.width + 6;
-        Paint(rect, phase, "Sort", icon: "containerIcon");
+        Paint(rect, phase, Text.Get("container.sort"), icon: "containerIcon");
     }
 
     internal void SettingsIcon(Rect rect)
@@ -221,9 +279,10 @@ internal sealed class EditorTheme : IDisposable
         string? icon = null, string? arrow = null)
     {
         if (Event.current.type != EventType.Repaint) return;
-        var face = ButtonVisual.Face(rect, phase);
+        var artwork = ButtonVisual.Artwork(rect, phase);
         string key = ButtonVisual.Frame(phase, selected, primary);
-        Surface(face, key, Header);
+        var face = Surface(artwork, key, Header);
+        if (face.width <= 0 || face.height <= 0) return;
         bool darkFace = IsDarkSurface(key);
         Color ink = phase switch
         {
@@ -239,12 +298,19 @@ internal sealed class EditorTheme : IDisposable
         }
         if (arrow != null && images.TryGetValue(arrow, out var indicator))
         {
-            DrawIcon(new Rect(face.xMax - 26, face.yMin, 20, face.height), indicator, ink, .65f);
-            face.xMin += 28;
-            face.xMax -= 28;
+            var (label, glyph) = ButtonVisual.DropDown(face);
+            DrawIcon(glyph, indicator, ink, .65f);
+            face = label;
         }
         caption.normal.textColor = ink;
-        caption.Draw(face, new GUIContent(text), false, false, false, false);
+        var content = new GUIContent(text);
+        int size = caption.fontSize;
+        try
+        {
+            while (caption.fontSize > 10 && caption.CalcSize(content).x > face.width - 6) caption.fontSize--;
+            caption.Draw(face, content, false, false, false, false);
+        }
+        finally { caption.fontSize = size; }
     }
 
     private static void DrawIcon(Rect rect, Slice icon, Color ink, float fraction)
@@ -260,16 +326,17 @@ internal sealed class EditorTheme : IDisposable
         finally { GUI.color = old; }
     }
 
-    internal void Surface(Rect rect, string key, Color fallback)
+    internal Rect Surface(Rect rect, string key, Color fallback)
     {
-        if (Event.current.type != EventType.Repaint) return;
+        if (Event.current.type != EventType.Repaint) return rect;
         if (images.TryGetValue(key, out Slice? slice))
         {
-            DrawSlice(rect, slice.Texture, slice.Border, key is "panel" or "header" or "well" ? 2 : 1);
-            return;
+            int shadow = ButtonVisual.ShadowRows(key, slice.Texture.width, slice.Texture.height, slice.Border);
+            return DrawSlice(rect, slice.Texture, slice.Border, key is "panel" or "header" ? 2 : 1, shadow);
         }
         Fill(rect, Edge);
         Fill(new Rect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2), fallback);
+        return rect;
     }
 
     internal static void Fill(Rect rect, Color color)
@@ -281,33 +348,35 @@ internal sealed class EditorTheme : IDisposable
         GUI.color = previous;
     }
 
-    private static void DrawSlice(Rect target, Texture2D texture, int border, int scale)
+    private static Rect DrawSlice(Rect target, Texture2D texture, int border, int scale, int shadow)
     {
         if (border == 0)
         {
             GUI.DrawTexture(target, texture);
-            return;
+            return target;
         }
         var aligned = GUIUtility.AlignRectToDevice(target, out int w, out int h);
-        if (w <= 0 || h <= 0 || aligned.width <= 0 || aligned.height <= 0) return;
+        if (w <= 0 || h <= 0 || aligned.width <= 0 || aligned.height <= 0) return default;
         float dx = aligned.width / w, dy = aligned.height / h;
-        int ex = ButtonVisual.Edge(w, Math.Max(border, border * scale / dx));
-        int ey = ButtonVisual.Edge(h, Math.Max(border, border * scale / dy));
-        Span<float> xs = stackalloc float[] { aligned.xMin, aligned.xMin + dx * ex, aligned.xMax - dx * ex, aligned.xMax };
-        Span<float> ys = stackalloc float[] { aligned.yMin, aligned.yMin + dy * ey, aligned.yMax - dy * ey, aligned.yMax };
-        float u = (float)border / texture.width, v = (float)border / texture.height;
-        Span<float> us = stackalloc float[] { 0, u, 1 - u, 1 };
-        Span<float> vs = stackalloc float[] { 1, 1 - v, v, 0 };
-        for (int row = 0; row < 3; row++)
+        int width = texture.width, height = texture.height;
+        bool widget = shadow > 0;
+        Span<(int Source, int Pixel)> xs = stackalloc (int, int)[6];
+        Span<(int Source, int Pixel)> ys = stackalloc (int, int)[8];
+        int columns = ButtonVisual.SliceAxis(xs, width, w, scale / dx, border, border, widget);
+        int rows = ButtonVisual.SliceAxis(ys, height, h, scale / dy, border, widget ? 4 : border, widget);
+        for (int row = 1; row < rows; row++)
         {
-            for (int col = 0; col < 3; col++)
+            for (int col = 1; col < columns; col++)
             {
-                var dest = Rect.MinMaxRect(xs[col], ys[row], xs[col + 1], ys[row + 1]);
+                var dest = Rect.MinMaxRect(aligned.x + xs[col - 1].Pixel * dx, aligned.y + ys[row - 1].Pixel * dy,
+                    aligned.x + xs[col].Pixel * dx, aligned.y + ys[row].Pixel * dy);
                 if (dest.width <= 0 || dest.height <= 0) continue;
-                var uv = Rect.MinMaxRect(us[col], vs[row + 1], us[col + 1], vs[row]);
+                var uv = Rect.MinMaxRect((float)xs[col - 1].Source / width, 1f - (float)ys[row].Source / height,
+                    (float)xs[col].Source / width, 1f - (float)ys[row - 1].Source / height);
                 GUI.DrawTextureWithTexCoords(dest, texture, uv);
             }
         }
+        return widget ? ButtonVisual.Face(aligned, h, shadow) : aligned;
     }
 
     private static GUIStyle Label(Font font, int size, FontStyle weight, Color color, bool wrap = false)
@@ -365,7 +434,7 @@ internal sealed class EditorTheme : IDisposable
             Texture2D target = MakeTexture(image.Width, image.Height);
             target.SetPixels(pixels);
             target.Apply(false, true);
-            return new Slice(target, image.Border, image.Dark, image.Mask);
+            return new Slice(target, image.Border, image.Dark, image.Mask, image.BorderY);
         }
         return null;
     }
@@ -379,6 +448,8 @@ internal sealed class EditorTheme : IDisposable
 
     private void ReleaseImages()
     {
+        if (scrollSkin) UnityEngine.Object.Destroy(scrollSkin);
+        scrollSkin = scrollSource = null;
         foreach (Slice slice in images.Values) UnityEngine.Object.Destroy(slice.Texture);
         images.Clear();
     }
@@ -386,14 +457,15 @@ internal sealed class EditorTheme : IDisposable
     public void Dispose()
     {
         ReleaseImages();
-        if (chineseFont) UnityEngine.Object.Destroy(chineseFont);
-        chineseFont = null;
+        if (interfaceFont) UnityEngine.Object.Destroy(interfaceFont);
+        interfaceFont = null;
     }
 
-    private sealed class Slice(Texture2D texture, int border, bool dark, bool mask = false)
+    private sealed class Slice(Texture2D texture, int border, bool dark, bool mask = false, int borderY = 0)
     {
         internal Texture2D Texture { get; } = texture;
         internal int Border { get; } = border;
+        internal int BorderY { get; } = borderY;
         internal bool Dark { get; } = dark;
         internal bool Mask { get; } = mask;
     }

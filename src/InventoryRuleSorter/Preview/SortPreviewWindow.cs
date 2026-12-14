@@ -13,10 +13,12 @@ namespace InventoryRuleSorter;
 internal sealed class SortPreviewWindow
 {
     private readonly Func<SortProfile, IReadOnlyList<SortPreviewEntry>> _readSortedCatalog;
+    private readonly EditorTheme _theme;
     private IReadOnlyList<SortPreviewEntry> _entries = Array.Empty<SortPreviewEntry>();
     private readonly OutlinePageCache _outlines = new();
     private SortProfile? _sortedProfile;
-    private string? _error;
+    private readonly Action<string> _warn;
+    private bool _catalogFailed;
     private bool _refreshRequested;
     private int _page;
     private int _selected = -1;
@@ -24,9 +26,11 @@ internal sealed class SortPreviewWindow
     private GUIStyle? _detailStyle;
     private GUIStyle? _fallbackStyle;
 
-    internal SortPreviewWindow(Func<SortProfile, IReadOnlyList<SortPreviewEntry>> readSortedCatalog)
+    internal SortPreviewWindow(Func<SortProfile, IReadOnlyList<SortPreviewEntry>> readSortedCatalog, EditorTheme theme, Action<string> warn)
     {
         _readSortedCatalog = readSortedCatalog ?? throw new ArgumentNullException(nameof(readSortedCatalog));
+        _theme = theme;
+        _warn = warn;
     }
 
     internal bool IsOpen { get; private set; }
@@ -46,7 +50,7 @@ internal sealed class SortPreviewWindow
         _entries = Array.Empty<SortPreviewEntry>();
         _outlines.Clear();
         _sortedProfile = null;
-        _error = null;
+        _catalogFailed = false;
     }
 
     internal void OnGUI()
@@ -85,12 +89,13 @@ internal sealed class SortPreviewWindow
     {
         _refreshRequested = false;
         _sortedProfile = InventorySortApi.CurrentProfile;
-        _error = null;
+        _catalogFailed = false;
         try { _entries = _readSortedCatalog(_sortedProfile) ?? Array.Empty<SortPreviewEntry>(); }
         catch (Exception error)
         {
             _entries = Array.Empty<SortPreviewEntry>();
-            _error = "Catalog unavailable: " + error.GetBaseException().Message;
+            _catalogFailed = true;
+            _warn($"Could not load the sort preview: {error}");
         }
     }
 
@@ -99,14 +104,16 @@ internal sealed class SortPreviewWindow
         float left = bounds.x + 12;
         float right = bounds.xMax - 12;
         float top = bounds.y + 10;
-        GUI.Label(new Rect(left, top, right - left - 138, 24), "Inventory sort preview", GUI.skin.label);
-        if (GUI.Button(new Rect(right - 132, top, 72, 24), "Refresh"))
+        _theme.InitializeStyles();
+        NameStyle.font = DetailStyle.font = FallbackStyle.font = _theme.Body.font;
+        GUI.Label(new Rect(left, top, right - left - 138, 24), _theme.Text.Get("preview.title"), NameStyle);
+        if (_theme.Click(new Rect(right - 132, top, 72, 24), _theme.Text.Get("preview.refresh")))
         {
             _refreshRequested = true;
             _page = 0;
             _selected = -1;
         }
-        if (GUI.Button(new Rect(right - 54, top, 54, 24), "Close"))
+        if (_theme.CloseButton(new Rect(right - 24, top, 24, 24), _theme.Text.Get("common.close")))
         {
             Close();
             return;
@@ -116,13 +123,13 @@ internal sealed class SortPreviewWindow
         if (_selected >= 0 && _selected < _entries.Count)
         {
             var entry = _entries[_selected];
-            string detail = string.IsNullOrEmpty(entry.Metadata) ? entry.Id : entry.Id + "   |   " + entry.Metadata;
+            string detail = entry.Id + "   |   " + _theme.Text.PreviewDetails(entry.Item);
             GUI.Label(new Rect(left, bounds.yMax - 68, grid.width, 24), $"#{_selected + 1}  {entry.Name}", NameStyle);
             GUI.Label(new Rect(left, bounds.yMax - 44, grid.width, 40), detail, DetailStyle);
         }
         else if (_entries.Count > 0)
         {
-            GUI.Label(new Rect(left, bounds.yMax - 49, grid.width, 40), "Select an item to inspect its metadata.", DetailStyle);
+            GUI.Label(new Rect(left, bounds.yMax - 49, grid.width, 40), _theme.Text.Get("preview.hint"), DetailStyle);
         }
     }
 
@@ -143,20 +150,16 @@ internal sealed class SortPreviewWindow
             e.Use();
         }
         float top = grid.y - 28;
-        bool enabled = GUI.enabled;
-        try
-        {
-            GUI.enabled = enabled && pages > 1;
-            if (GUI.Button(new Rect(grid.x, top, 26, 24), "<")) _page = Wrap(_page - 1, pages);
-            if (GUI.Button(new Rect(grid.xMax - 26, top, 26, 24), ">")) _page = Wrap(_page + 1, pages);
-        }
-        finally { GUI.enabled = enabled; }
-        GUI.Label(new Rect(grid.x + 32, top, grid.width - 64, 24), $"{_page + 1}/{pages}   |   {_entries.Count} items", NameStyle);
+        if (_theme.Click(new Rect(grid.x, top, 26, 24), "<", enabled: pages > 1, tooltip: _theme.Text.Get("preview.previous")))
+            _page = Wrap(_page - 1, pages);
+        if (_theme.Click(new Rect(grid.xMax - 26, top, 26, 24), ">", enabled: pages > 1, tooltip: _theme.Text.Get("preview.next")))
+            _page = Wrap(_page + 1, pages);
+        GUI.Label(new Rect(grid.x + 32, top, grid.width - 64, 24), _theme.Text.Get("preview.count", _page + 1, pages, _entries.Count), NameStyle);
 
         if (_entries.Count == 0)
         {
             GUI.Label(new Rect(grid.x, grid.y + 4, grid.width, Mathf.Max(40, grid.height)),
-                _error ?? "No items are available. Refresh after the game loads the item catalog.", DetailStyle);
+                _catalogFailed ? _theme.Text.Get("preview.error", _theme.Text.Get("preview.retry")) : _theme.Text.Get("preview.empty"), DetailStyle);
             return;
         }
         float cell = grid.width / columns;

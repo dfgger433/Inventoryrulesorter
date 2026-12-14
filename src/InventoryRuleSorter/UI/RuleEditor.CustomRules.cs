@@ -17,6 +17,7 @@ internal sealed partial class RuleEditor
     private Vector2 tagRuleListScroll, tagGroupScroll, tagPickerScroll;
     private readonly List<CustomTag> tagPickerChoices = new();
     private bool tagPickerNeedsRefresh = true;
+    private string? tagPickerLanguage;
     private const float TagRow = 29f;
 
     private void ResetCustomRulesPage()
@@ -32,7 +33,7 @@ internal sealed partial class RuleEditor
         tagRuleSource = source;
         tagRuleName = source?.DisplayName ?? string.Empty;
         draftTagGroups.Clear();
-        if (source?.VisualTagName is string visualTag) draftTagGroups.Add(TagRuleDraft.Group(visualTag, draftTagGroups));
+        if (source?.VisualTagReference is string visualTag) draftTagGroups.Add(TagRuleDraft.Group(visualTag, draftTagGroups));
         else if (source != null) draftTagGroups.AddRange(source.Groups);
         tagGroupScroll = tagPickerScroll = Vector2.zero;
         tagRuleDirty = confirmTagRuleDelete = false;
@@ -62,14 +63,15 @@ internal sealed partial class RuleEditor
             LoadCustomRuleDraft(null);
             return true;
         }
-        if (name.Length == 0) return RejectCustomRule(T("Enter a rule name.", "请输入规则名称。"));
-        if (rules.Any(rule => rule != tagRuleSource && KeyComparer.Equals(DisplayName(rule), name)))
-            return RejectCustomRule(T("Another active rule has that name. Choose a different name.", "已有启用的规则使用此名称，请换一个名称。"));
+        if (name.Length == 0) return RejectCustomRule(T("rule.enterName"));
+        if (rules.Any(rule => rule != tagRuleSource && (KeyComparer.Equals(rule.DisplayName, name) || KeyComparer.Equals(DisplayName(rule), name))))
+            return RejectCustomRule(T("rule.nameTaken"));
         int index = tagRuleSource == null ? 0 : rules.IndexOf(tagRuleSource);
-        if (index < 0) return RejectCustomRule(T("This rule changed elsewhere. Discard this draft and reopen it.", "规则已在别处更改，请放弃草稿并重新打开。"));
+        if (index < 0) return RejectCustomRule(T("rule.changed"));
 
         if (!ValidateTagRuleGroups()) return false;
         var updated = TagRuleDraft.Build(draftTagGroups, customTags, tagRuleSource?.Descending ?? false, name);
+        updated.SourcePath = tagRuleSource?.SourcePath;
         if (tagRuleSource == null) rules.Insert(0, updated);
         else rules[index] = updated;
         tagRuleSource = updated;
@@ -82,50 +84,52 @@ internal sealed partial class RuleEditor
 
     private bool ValidateTagRuleGroups()
     {
-        if (draftTagGroups.Count == 0) return RejectCustomRule(T("Add at least one tag.", "请至少添加一个标签。"));
+        if (draftTagGroups.Count == 0) return RejectCustomRule(T("rule.needTag"));
         var custom = new HashSet<string>(KeyComparer);
         foreach (RuleGroup group in draftTagGroups)
         {
             string key = TagRuleDraft.Key(group);
-            if (!custom.Add(key))
-                return RejectCustomRule(T("Remove the repeated tag: ", "请移除重复的标签：") + key);
-            var tag = customTags.Find(tag => KeyComparer.Equals(tag.Name, key));
+            var tag = customTags.Find(tag => tag.MatchesKey(key));
             if (tag == null)
-                return RejectCustomRule(T("Remove the missing custom tag: ", "请移除已不存在的自定义标签：") + key);
+                return RejectCustomRule(T("rule.removeMissing", key));
+            if (!custom.Add(tag.Reference))
+                return RejectCustomRule(T("rule.removeDuplicate", Text.TagName(tag)));
             if (tag.Distance != null && draftTagGroups.Count != 1)
-                return RejectCustomRule(T("Use a visual tag on its own.", "视觉标签需单独使用。"));
+                return RejectCustomRule(T("rule.visualOnly"));
         }
         return true;
     }
 
     private void DrawCustomRulesPage()
     {
-        theme.Surface(new Rect(14, 75, 228, 371), "well", theme.Well);
-        theme.Surface(new Rect(252, 75, 562, 371), "well", theme.Well);
+        theme.Surface(new Rect(14, 75, 228, 371), "input", theme.Well);
+        theme.Surface(new Rect(252, 75, 562, 371), "input", theme.Well);
         DrawTagRuleList();
-        GUI.Label(new Rect(264, 83, 72, 28), T("Rule name", "规则名称"), theme.Body);
+        GUI.Label(new Rect(264, 83, 72, 28), T("rule.nameLabel"), theme.Body);
         GUI.SetNextControlName("irs-rule-name");
-        string name = GUI.TextField(new Rect(340, 83, 236, 28), tagRuleName, theme.TextField);
-        if (name != tagRuleName) { tagRuleName = name; MarkTagRuleChanged(); }
+        // Keep the stored name until the user actually edits the translated field.
+        string label = tagRuleSource != null && tagRuleName == tagRuleSource.DisplayName ? DisplayName(tagRuleSource) : tagRuleName;
+        string name = GUI.TextField(new Rect(340, 83, 236, 28), label, theme.TextField);
+        if (name != label) { tagRuleName = name; MarkTagRuleChanged(); }
         EditorTheme.Fill(new Rect(264, 122, 537, 1), theme.Edge);
         DrawTagPriority();
         EditorTheme.Fill(new Rect(552, 132, 1, 259), theme.Edge);
         DrawTagPicker();
-        if (theme.Click(new Rect(264, 405, 137, 28), T("Discard edits", "放弃本条修改"), enabled: tagRuleDirty,
-            tooltip: T("Restore the last applied version of this rule.", "放弃本条草稿，恢复上次应用的内容。")))
+        if (theme.Click(new Rect(264, 405, 137, 28), T("rule.discard"), enabled: tagRuleDirty,
+            tooltip: T("rule.discardHint")))
         {
             LoadCustomRuleDraft(tagRuleSource != null && rules.Contains(tagRuleSource) ? tagRuleSource : null);
             GUI.FocusControl(null);
         }
-        if (theme.Click(new Rect(409, 405, 137, 28), T("Apply rule", "应用本条规则"), primary: true, enabled: tagRuleDirty,
-            tooltip: T("Update the active rules. Save changes to write them to disk.", "更新窗口内的启用规则；点击保存才会写入磁盘。")))
+        if (theme.Click(new Rect(409, 405, 137, 28), T("rule.apply"), primary: true, enabled: tagRuleDirty,
+            tooltip: T("rule.applyHint")))
         {
             CommitCustomRuleDraft();
             GUI.FocusControl(null);
         }
         bool hasRule = tagRuleSource != null || !string.IsNullOrWhiteSpace(tagRuleName) || draftTagGroups.Count > 0;
-        if (theme.Click(new Rect(25, 369, 206, 28), T("Sorting stages…", "排序阶段…"), enabled: hasRule,
-            tooltip: T("Apply this rule to the draft and arrange the rules that follow it.", "将本条规则应用到草稿，并调整排在它后面的规则。")))
+        if (theme.Click(new Rect(25, 369, 206, 28), T("rule.stages"), enabled: hasRule,
+            tooltip: T("rule.stagesHint")))
         {
             if (!CommitCustomRuleDraft() || tagRuleSource == null) return;
             SelectRule(rules.IndexOf(tagRuleSource));
@@ -136,9 +140,9 @@ internal sealed partial class RuleEditor
 
     private void DrawTagRuleList()
     {
-        GUI.Label(new Rect(25, 83, 119, 28), T("Custom rules", "自定义规则"), theme.Heading);
-        if (theme.Click(new Rect(145, 83, 86, 27), T("+ New rule", "+ 新建规则"),
-            tooltip: T("New rules start at the top of the active rules.", "新规则会放在启用规则的首位。")) && CommitCustomRuleDraft())
+        GUI.Label(new Rect(25, 83, 119, 28), T("rule.title"), theme.Heading);
+        if (theme.Click(new Rect(145, 83, 86, 27), T("rule.new"),
+            tooltip: T("rule.newHint")) && CommitCustomRuleDraft())
         {
             LoadCustomRuleDraft(null);
             GUI.FocusControl(null);
@@ -147,7 +151,7 @@ internal sealed partial class RuleEditor
         var view = new Rect(23, 120, 210, 200);
         tagRuleListScroll = BeginTagRows(view, tagRuleListScroll, editable.Length);
         if (editable.Length == 0)
-            GUI.Label(new Rect(3, 0, 183, 56), T("No custom tag rules yet.", "还没有启用的自定义标签规则。"), theme.Hint);
+            GUI.Label(new Rect(3, 0, 183, 56), T("rule.empty"), theme.Hint);
         for (int i = 0; i < editable.Length; i++)
         {
             SortRule rule = editable[i];
@@ -160,15 +164,15 @@ internal sealed partial class RuleEditor
                 break;
             }
         }
-        GUI.EndScrollView();
+        theme.EndList();
         GUI.Label(new Rect(25, 321, 205, 43), tagRuleSource == null
-            ? T("New rules take first priority.", "新规则会放在启用规则的首位。")
-            : tagRuleSource.VisualTagName != null ? T("Visual sorting", "视觉排序")
-            : tagRuleSource.Descending ? T("Matched groups sort in reverse.", "当前为降序，命中组逆序排列。")
-            : T("Matched groups sort top to bottom.", "命中组按从上到下的顺序排列。"), theme.Hint);
+            ? T("rule.first")
+            : tagRuleSource.VisualTagName != null ? T("rule.visual")
+            : tagRuleSource.Descending ? T("rule.reverse")
+            : T("rule.forward"), theme.Hint);
         if (confirmTagRuleDelete)
         {
-            if (theme.Click(new Rect(25, 405, 119, 28), T("Confirm delete", "确认删除")))
+            if (theme.Click(new Rect(25, 405, 119, 28), T("rule.confirmDelete")))
             {
                 int index = tagRuleSource == null ? -1 : rules.IndexOf(tagRuleSource);
                 if (index >= 0)
@@ -179,52 +183,49 @@ internal sealed partial class RuleEditor
                 LoadCustomRuleDraft(null);
                 GUI.FocusControl(null);
             }
-            if (theme.Click(new Rect(149, 405, 82, 28), T("Keep rule", "保留规则"))) confirmTagRuleDelete = false;
+            if (theme.Click(new Rect(149, 405, 82, 28), T("rule.keep"))) confirmTagRuleDelete = false;
         }
-        else if (theme.Click(new Rect(25, 405, 206, 28), T("Delete selected rule", "删除选中规则"), enabled: tagRuleSource != null))
+        else if (theme.Click(new Rect(25, 405, 206, 28), T("rule.delete"), enabled: tagRuleSource != null))
             confirmTagRuleDelete = true;
     }
 
-    private static Vector2 BeginTagRows(Rect view, Vector2 scroll, int count)
-    {
-        float height = Math.Max(view.height, count * TagRow);
-        return GUI.BeginScrollView(view, scroll, new Rect(0, 0, view.width - 20, height), false, height > view.height);
-    }
+    private Vector2 BeginTagRows(Rect view, Vector2 scroll, int count) =>
+        theme.BeginList(view, scroll, count * TagRow);
 
     private void DrawTagPriority()
     {
-        GUI.Label(new Rect(264, 131, 279, 26), T("Match order", "标签匹配顺序"), theme.Heading);
-        GUI.Label(new Rect(264, 159, 282, 28), HasVisualTag ? T("Visual tags sort on their own.", "视觉标签单独排序。")
-            : T("First matching tag wins.", "物品归入最先命中的标签。"), theme.Hint);
+        GUI.Label(new Rect(264, 131, 279, 26), T("rule.matchOrder"), theme.Heading);
+        GUI.Label(new Rect(264, 159, 282, 28), HasVisualTag ? T("rule.visualHint")
+            : T("rule.matchHint"), theme.Hint);
         var view = new Rect(262, 193, 284, 198);
         tagGroupScroll = BeginTagRows(view, tagGroupScroll, draftTagGroups.Count);
         if (draftTagGroups.Count == 0)
-            GUI.Label(new Rect(3, 0, 245, 54), T("Choose a tag on the right to start the order.", "从右侧选择第一个标签。"), theme.Hint);
+            GUI.Label(new Rect(3, 0, 245, 54), T("rule.chooseTag"), theme.Hint);
         for (int i = 0; i < draftTagGroups.Count; i++)
         {
             RuleGroup group = draftTagGroups[i];
             string key = TagRuleDraft.Key(group);
-            bool missing = !customTags.Any(tag => KeyComparer.Equals(tag.Name, key));
-            string tip = missing ? T("Missing tag: ", "标签不存在：") + key : key;
+            var tag = customTags.Find(tag => tag.MatchesKey(key));
+            string tip = tag == null ? T("rule.missing", key) : Text.TagHint(tag);
             float y = i * TagRow;
-            GUI.Label(new Rect(2, y, 170, 25), new GUIContent($"{i + 1:00}  {(missing ? "? " : "")}{key}", tip), theme.Body);
-            if (theme.Click(new Rect(177, y, 25, 25), "↑", enabled: i > 0, tooltip: T("Match earlier", "提前匹配")))
+            GUI.Label(new Rect(2, y, 170, 25), new GUIContent($"{i + 1:00}  {(tag == null ? tip : Text.TagName(tag))}", tip), theme.Body);
+            if (theme.Click(new Rect(177, y, 25, 25), "↑", enabled: i > 0, tooltip: T("rule.earlier")))
             { Swap(draftTagGroups, i, i - 1); MarkTagRuleChanged(); break; }
-            if (theme.Click(new Rect(206, y, 25, 25), "↓", enabled: i + 1 < draftTagGroups.Count, tooltip: T("Match later", "延后匹配")))
+            if (theme.Click(new Rect(206, y, 25, 25), "↓", enabled: i + 1 < draftTagGroups.Count, tooltip: T("rule.later")))
             { Swap(draftTagGroups, i, i + 1); MarkTagRuleChanged(); break; }
-            if (theme.Click(new Rect(235, y, 25, 25), "×", tooltip: T("Remove tag from order", "从顺序中移除此标签")))
+            if (theme.Click(new Rect(235, y, 25, 25), "×", tooltip: T("rule.removeTag")))
             { draftTagGroups.RemoveAt(i); MarkTagRuleChanged(); break; }
         }
-        GUI.EndScrollView();
+        theme.EndList();
     }
 
     private bool HasVisualTag => draftTagGroups.Count != 0 && customTags.Any(tag =>
-        tag.Distance != null && KeyComparer.Equals(tag.Name, TagRuleDraft.Key(draftTagGroups[0])));
+        tag.Distance != null && tag.MatchesKey(TagRuleDraft.Key(draftTagGroups[0])));
 
     private void DrawTagPicker()
     {
-        GUI.Label(new Rect(564, 131, 237, 26), T("Add custom tags", "添加自定义标签"), theme.Heading);
-        GUI.Label(new Rect(564, 160, 48, 25), T("Filter", "搜索"), theme.Body);
+        GUI.Label(new Rect(564, 131, 237, 26), T("rule.addTags"), theme.Heading);
+        GUI.Label(new Rect(564, 160, 48, 25), T("rule.filter"), theme.Body);
         GUI.SetNextControlName("irs-rule-tag-filter");
         string filter = GUI.TextField(new Rect(614, 160, 187, 25), tagRuleFilter, theme.TextField);
         if (filter != tagRuleFilter)
@@ -233,37 +234,37 @@ internal sealed partial class RuleEditor
             tagPickerScroll = Vector2.zero;
             tagPickerNeedsRefresh = true;
         }
-        if (tagPickerNeedsRefresh)
+        if (tagPickerNeedsRefresh || tagPickerLanguage != Text.Language)
         {
             tagPickerChoices.Clear();
             string query = tagRuleFilter.Trim();
-            tagPickerChoices.AddRange(customTags.Where(tag => tag.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
-                .OrderBy(tag => tag.Name, KeyComparer));
+            tagPickerChoices.AddRange(customTags.Where(tag => tag.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                Text.TagName(tag).Contains(query, StringComparison.OrdinalIgnoreCase)).OrderBy(Text.TagName, KeyComparer));
+            tagPickerLanguage = Text.Language;
             tagPickerNeedsRefresh = false;
         }
         var view = new Rect(562, 193, 241, 240);
         tagPickerScroll = BeginTagRows(view, tagPickerScroll, tagPickerChoices.Count);
         if (tagPickerChoices.Count == 0)
-            GUI.Label(new Rect(3, 0, 211, 55), tagRuleFilter.Trim().Length != 0 ? T("No matching tags.", "没有符合搜索的标签。")
-                : T("Create a tag on the Custom tags page.", "请先到自定义标签页创建标签。"), theme.Hint);
+            GUI.Label(new Rect(3, 0, 211, 55), tagRuleFilter.Trim().Length != 0 ? T("rule.noMatch")
+                : T("rule.createTag"), theme.Hint);
         int first = Math.Max(0, (int)(tagPickerScroll.y / TagRow));
         int end = Math.Min(tagPickerChoices.Count, first + (int)Math.Ceiling(view.height / TagRow) + 1);
         bool visual = HasVisualTag;
         for (int i = first; i < end; i++)
         {
             var tag = tagPickerChoices[i];
-            string key = tag.Name;
-            bool alreadyAdded = draftTagGroups.Any(group => KeyComparer.Equals(TagRuleDraft.Key(group), key));
+            string key = Text.TagName(tag);
+            bool alreadyAdded = draftTagGroups.Any(group => tag.MatchesKey(TagRuleDraft.Key(group)));
             bool incompatible = visual || (tag.Distance != null && draftTagGroups.Count > 0);
             if (!theme.Click(new Rect(2, i * TagRow, 216, 25), (alreadyAdded ? "✓  " : "+  ") + key,
                 enabled: !alreadyAdded && !incompatible, tooltip: incompatible && !alreadyAdded
-                    ? T("Use a visual tag on its own.", "视觉标签需单独使用。") : key)) continue;
-            draftTagGroups.Add(TagRuleDraft.Group(key, draftTagGroups));
+                    ? T("rule.visualOnly") : Text.TagHint(tag))) continue;
+            draftTagGroups.Add(TagRuleDraft.Group(tag.Reference, draftTagGroups, tag.Name));
             tagGroupScroll.y = Math.Max(0, draftTagGroups.Count * TagRow - 198);
             MarkTagRuleChanged();
             break;
         }
-        GUI.EndScrollView();
+        theme.EndList();
     }
-
 }

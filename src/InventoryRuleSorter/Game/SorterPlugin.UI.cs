@@ -13,6 +13,7 @@ internal sealed partial class SorterPlugin
 {
     private BackpackButton? backpackButton;
     private RuleEditor? editor;
+    internal static EditorTheme? Theme { get; private set; }
     private static SorterPlugin? activePlugin;
     private GameObject? inputShield;
 #if INCLUDE_SORT_PREVIEW
@@ -23,16 +24,24 @@ internal sealed partial class SorterPlugin
     private void SetupUi()
     {
         string root = Path.GetDirectoryName(Info.Location)!;
-        editor = new RuleEditor(root, SaveProfile, message => Logger.LogWarning(message), enabled => groupOutlines!.Value = enabled);
+        var pack = Config.Bind("UI", "TexturePack", MaterialScreen.DefaultId, "Shared backpack, editor and container style. Change it in the Style tab.");
+        var language = Config.Bind("UI", "Language", SorterText.Auto, "Use auto to follow the game, or a language file ID from Lang, e.g. en_us.");
+        var icons = Config.Bind("UI", "BogoSorterJar", "", "Optional local Inventory Bogo Sorter JAR for the two bundled styles' icons. Leave empty for standalone art.");
+        var theme = Theme = new EditorTheme(root, message => Logger.LogWarning(message), icons.Value, language.Value);
+        theme.Select(pack.Value);
+        editor = new RuleEditor(theme, SaveProfile, message => Logger.LogWarning(message),
+            enabled => groupOutlines!.Value = enabled,
+            enabled => { debugLogging!.Value = enabled; SortDebugLogger.SetEnabled(enabled); },
+            id => pack.Value = id, id => language.Value = id);
         activePlugin = this;
         harmony!.Patch(AccessTools.Method(typeof(PlayerCamera), nameof(PlayerCamera.HandleInput)),
             prefix: new HarmonyMethod(typeof(SorterPlugin), nameof(AllowPlayerInput)));
         harmony.Patch(AccessTools.Method(typeof(PlayerCamera), "HandleDragging"),
             prefix: new HarmonyMethod(typeof(SorterPlugin), nameof(AllowInventoryPointer)));
 #if INCLUDE_SORT_PREVIEW
-        preview = new SortPreviewWindow(ReadSortedPreview);
+        preview = new SortPreviewWindow(ReadSortedPreview, theme, message => Logger.LogWarning(message));
 #endif
-        backpackButton = new BackpackButton(OpenEditor
+        backpackButton = new BackpackButton(theme, OpenEditor
 #if INCLUDE_SORT_PREVIEW
             , OpenPreview
 #endif
@@ -68,8 +77,10 @@ internal sealed partial class SorterPlugin
 
     private void OnGUI()
     {
+        Theme?.Text.FollowGame(Locale.currentLangName);
         if (!BackpackButton.IsBackpackOpen(PlayerCamera.main))
         {
+            backpackButton?.Hide();
             editor?.Close();
 #if INCLUDE_SORT_PREVIEW
             preview?.Close();
@@ -113,26 +124,22 @@ internal sealed partial class SorterPlugin
 
     private void OpenEditor()
     {
-        string language = Locale.currentLangName ?? string.Empty;
-        bool chinese = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ||
-            language.Contains("中文") || language.Contains("Chinese", StringComparison.OrdinalIgnoreCase);
-        string candidateDirectory = Path.Combine(Path.GetDirectoryName(Info.Location)!, "rule-candidates");
         IReadOnlyList<SortRule> candidates = Array.Empty<SortRule>();
         try
         {
-            candidates = ProfileStore.ReadRuleFiles(candidateDirectory).Where(IsSupportedCandidate).ToArray();
+            candidates = ProfileStore.ReadRuleFiles(rulesDirectory, message => Logger.LogWarning(message)).Where(IsSupportedCandidate).ToArray();
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is InvalidDataException)
         {
-            Logger.LogWarning($"Could not load rule candidates from {candidateDirectory}. {error.Message}");
+            Logger.LogWarning($"Could not load rule candidates from {rulesDirectory}. {error.Message}");
         }
-        editor?.Open(InventorySortApi.CurrentProfile, candidates, GameItemCatalog.GetItems(), chinese, showGroupOutlines: ShowGroupOutlines);
+        editor?.Open(InventorySortApi.CurrentProfile, candidates, GameItemCatalog.GetItems(), showGroupOutlines: ShowGroupOutlines, debugLogging: DebugLogging);
     }
 
     private static bool IsSupportedCandidate(SortRule rule) => rule.Kind switch
     {
         RuleKind.ModName or RuleKind.Name or RuleKind.Id or RuleKind.IdCluster or RuleKind.IdSimilarity or
-            RuleKind.MaterialRecipe or RuleKind.VisualSimilarity => true,
+            RuleKind.VisualSimilarity => true,
         RuleKind.Group => rule.Groups.All(group => group.Condition == null),
         _ => false
     };
@@ -145,8 +152,7 @@ internal sealed partial class SorterPlugin
     }
 
     private IReadOnlyList<SortPreviewEntry> ReadSortedPreview(SortProfile profile) => InventorySortApi.Sort(GameItemCatalog.GetItems(), profile)
-        .Select(item => new SortPreviewEntry(item, ReadIcon(item),
-            $"{item.ModName}  /  {item.Category}  /  {item.EquipmentSlot}")).ToArray();
+        .Select(item => new SortPreviewEntry(item, ReadIcon(item))).ToArray();
 
     private Sprite? ReadIcon(ItemInfo item)
     {
@@ -175,8 +181,14 @@ internal sealed partial class SorterPlugin
     {
         harmony?.UnpatchSelf();
         groupOutlines = null;
+        debugLogging = null;
+        SortDebugLogger.Reset();
         editor?.Dispose();
-        if (ReferenceEquals(activePlugin, this)) activePlugin = null;
+        if (ReferenceEquals(activePlugin, this))
+        {
+            Theme = null;
+            activePlugin = null;
+        }
         if (inputShield) Destroy(inputShield);
 #if INCLUDE_SORT_PREVIEW
         preview?.Close();

@@ -1,104 +1,24 @@
 {
   "images": {
-    "panel": {
-      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
-      "srcRect": [
-        0,
-        0,
-        10,
-        10
-      ],
-      "border": 2
-    },
-    "well": {
-      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
-      "srcRect": [
-        10,
-        0,
-        18,
-        18
-      ],
-      "border": 2
-    },
-    "header": {
-      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
-      "srcRect": [
-        28,
-        0,
-        10,
-        10
-      ],
-      "border": 2
-    },
-    "button": {
-      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
-      "srcRect": [
-        38,
-        0,
-        10,
-        10
-      ],
-      "border": 2
-    },
-    "buttonHover": {
-      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
-      "srcRect": [
-        48,
-        0,
-        10,
-        10
-      ],
-      "border": 2
-    },
-    "buttonPressed": {
-      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
-      "srcRect": [
-        58,
-        0,
-        10,
-        10
-      ],
-      "border": 2
-    },
-    "buttonDisabled": {
-      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
-      "srcRect": [
-        68,
-        0,
-        10,
-        10
-      ],
-      "border": 2
-    },
-    "selected": {
-      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
-      "srcRect": [
-        78,
-        0,
-        10,
-        10
-      ],
-      "border": 2
-    },
-    "primary": {
-      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
-      "srcRect": [
-        88,
-        0,
-        10,
-        10
-      ],
-      "border": 2
-    },
-    "sortIcon": {
-      "texture": "inventoryrulesorter:textures/gui/editor/controls.png",
-      "srcRect": [
-        98,
-        0,
-        14,
-        14
-      ],
-      "border": 0
-    }
+    "panel": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [0, 0, 176, 166], "border": 4},
+    "header": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [176, 120, 128, 12], "border": 3},
+    "sortIcon": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [196, 144, 14, 14], "mask": true},
+    "closeIcon": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [212, 144, 12, 12], "mask": true},
+    "arrowDown": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [226, 144, 12, 7], "mask": true},
+    "arrowUp": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [240, 144, 12, 7], "mask": true},
+    "button": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [176, 0, 200, 20], "border": 2},
+    "buttonHover": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [176, 20, 200, 20], "border": 2, "dark": false},
+    "buttonPressed": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [176, 42, 200, 18], "border": 2, "dark": false},
+    "buttonDisabled": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [176, 60, 200, 20], "border": 2},
+    "selected": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [176, 20, 200, 20], "border": 2, "dark": false},
+    "primary": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [176, 20, 200, 20], "border": 2, "dark": false},
+    "toggleOff": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [308, 120, 22, 12], "border": 0},
+    "toggleOffHover": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [330, 120, 22, 12], "border": 0},
+    "toggleOn": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [308, 132, 22, 12], "border": 0},
+    "toggleOnHover": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [330, 132, 22, 12], "border": 0},
+    "input": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [176, 120, 128, 12], "border": 3},
+    "inputFocused": {"texture": "inventoryrulesorter:textures/gui/editor/controls.png", "srcRect": [176, 132, 128, 12], "border": 3},
+    "scrollTrack": {"texture": "inventoryrulesorter:textures/gui/editor/scrollbar.png", "srcRect": [0, 0, 16, 22], "border": 4, "borderY": 3},
+    "scrollThumb": {"texture": "inventoryrulesorter:textures/gui/editor/scrollbar.png", "srcRect": [18, 2, 12, 18], "border": 2}
   }
 }

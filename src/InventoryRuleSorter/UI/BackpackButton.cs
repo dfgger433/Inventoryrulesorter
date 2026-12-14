@@ -18,6 +18,7 @@ internal sealed class BackpackButton
     private readonly Action _openPreview;
 #endif
     private readonly Vector3[] _corners = new Vector3[4];
+    private readonly List<CanvasGroup> _groups = new();
     private readonly List<Selectable> _selectables = new List<Selectable>();
     private readonly List<InvButton> _inventorySlots = new List<InvButton>();
     private readonly List<Rect> _occupied = new List<Rect>();
@@ -44,9 +45,10 @@ internal sealed class BackpackButton
 
     internal bool OwnsPointer(PlayerCamera camera)
     {
-        if (!IsBackpackOpen(camera) || camera.dragItem)
+        if (!CanShow(camera))
         {
             _pressCamera = null;
+            _measuredFrame = -1;
             return false;
         }
 
@@ -68,7 +70,7 @@ internal sealed class BackpackButton
     internal void OnGUI()
     {
         var camera = PlayerCamera.main;
-        if (!IsBackpackOpen(camera) || camera.dragItem || !TryPosition(camera, out var button)) { Hide(); return; }
+        if (!CanShow(camera) || !TryPosition(camera, out var button)) { Hide(); return; }
         _visible = true;
         var input = Event.current;
         bool hovered = button.Contains(input.mousePosition);
@@ -98,11 +100,12 @@ internal sealed class BackpackButton
     private void DrawHint(Rect button)
     {
 #if INCLUDE_SORT_PREVIEW
-        const string hint = "Sort rules · Shift-click for test preview";
+        string hint = _theme.Text.Get("backpack.debugHint");
 #else
-        const string hint = "Edit inventory sort rules";
+        string hint = _theme.Text.Get("backpack.hint");
 #endif
         _hintStyle ??= new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter };
+        _hintStyle.font = _theme.Body.font;
         float width = Mathf.Min(Screen.width - 8, _hintStyle.CalcSize(new GUIContent(hint)).x + 8);
         float x = Mathf.Clamp(button.center.x - width / 2, 4, Screen.width - width - 4);
         float y = button.yMin >= 26 ? button.yMin - 26 : button.yMax + 4;
@@ -123,6 +126,23 @@ internal sealed class BackpackButton
 
     private static bool Active(GameObject? obj) => obj && obj!.activeInHierarchy;
 
+    private bool CanShow(PlayerCamera camera)
+    {
+        if (!IsBackpackOpen(camera) || camera.dragItem || !camera.mainCanvas || !camera.mainCanvas.isActiveAndEnabled)
+            return false;
+
+        // UIT keeps radialOpen true and masks the native menu with a CanvasGroup. IMGUI
+        // doesn't inherit that mask. Recheck it even when this frame's layout is cached.
+        camera.radialMenu.GetComponentsInParent(false, _groups);
+        foreach (var group in _groups)
+        {
+            if (!group || !group.enabled) continue;
+            if (BackpackButtonLayout.BlocksToolbar(group.alpha, group.interactable, group.blocksRaycasts)) return false;
+            if (group.ignoreParentGroups) break;
+        }
+        return !_nei.ModalOpen;
+    }
+
     private bool TryPosition(PlayerCamera camera, out Rect button)
     {
         if (Time.frameCount == _measuredFrame && _measuredCamera == camera)
@@ -137,7 +157,7 @@ internal sealed class BackpackButton
         var weight = camera.radialMenu.Find("WeightImage") as RectTransform;
         if (!weight || !weight!.gameObject.activeInHierarchy)
             weight = camera.weightText ? camera.weightText.rectTransform : null;
-        if (!weight || !weight!.gameObject.activeInHierarchy || !camera.mainCanvas) return false;
+        if (!weight || !weight!.gameObject.activeInHierarchy) return false;
         var canvas = camera.mainCanvas.rootCanvas;
         var renderCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null :
             canvas.worldCamera ? canvas.worldCamera : Camera.main;
@@ -190,14 +210,35 @@ internal sealed class BackpackButton
     private sealed class NeiFootprint
     {
         private BaseUnityPlugin? _plugin;
-        private PropertyInfo? _active, _showLeft, _showRight;
+        private PropertyInfo? _active, _modalOpen, _showLeft, _showRight;
         private FieldInfo? _window, _scale, _left, _right, _catalogControls, _close;
+
+        private bool TryBind()
+        {
+            if (!Chainloader.PluginInfos.TryGetValue(NeiGuid, out var info) || !info.Instance || !info.Instance.isActiveAndEnabled)
+                return false;
+            if (_plugin != info.Instance) Bind(info.Instance);
+            return true;
+        }
+
+        // Sidebars share the backpack; only a foreground window replaces it.
+        internal bool ModalOpen
+        {
+            get
+            {
+                if (!TryBind() || _modalOpen == null) return false;
+                try
+                {
+                    return _window?.GetValue(_plugin) is { } view && _modalOpen.GetValue(view) is true &&
+                        _active?.GetValue(_plugin) is not false;
+                }
+                catch (TargetInvocationException) { return false; }
+            }
+        }
 
         internal void AddOccupiedRects(List<Rect> occupied)
         {
-            if (!Chainloader.PluginInfos.TryGetValue(NeiGuid, out var info) || !info.Instance || !info.Instance.isActiveAndEnabled)
-                return;
-            if (_plugin != info.Instance) Bind(info.Instance);
+            if (!TryBind()) return;
             try
             {
                 if (_active?.GetValue(_plugin) is false) return;
@@ -233,6 +274,7 @@ internal sealed class BackpackButton
             _active = type.GetProperty("OverlayActive", flags);
             _window = type.GetField("_window", flags);
             var view = _window?.FieldType;
+            _modalOpen = view?.GetProperty("ModalOpen", flags);
             _showLeft = view?.GetProperty("ShowLeft", flags);
             _showRight = view?.GetProperty("ShowRight", flags);
             _scale = view?.GetField("_scale", flags);

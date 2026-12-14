@@ -23,15 +23,15 @@ internal sealed class MaterialScreen
     internal static MaterialScreen Container(string root, string id, Action<string>? warn) =>
         new(root, id, "inventorycontainersorter", "screens/containers/container.json", warn);
 
-    internal sealed class Style(string id, string english, string chinese)
+    internal sealed class Style(string id, string fallback, Dictionary<string, string> labels)
     {
         internal string Id { get; } = id;
-        internal string Name(bool zh) => zh ? chinese : english;
+        internal string Name(string language) => labels.TryGetValue(language, out var label) ? label : fallback;
     }
 
     internal static List<Style> Discover(string root, Action<string>? warn)
     {
-        var styles = new List<Style> { new(DefaultId, DefaultId, DefaultId) };
+        var styles = new List<Style> { new(DefaultId, DefaultId, new()) };
         try
         {
             if (!Directory.Exists(root)) return styles;
@@ -44,9 +44,11 @@ internal sealed class MaterialScreen
                 try
                 {
                     var name = ReadManifest(folder)["name"]!;
-                    string english = Label(name is JObject ? name["en_us"] : name) ?? id;
-                    string chinese = Label(name is JObject ? name["zh_cn"] : name) ?? english;
-                    var style = new Style(id, english, chinese);
+                    var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+                    if (name is JObject names)
+                        foreach (var property in names.Properties())
+                            if (Label(property.Value) is { } label) labels[SorterText.Normalize(property.Name)] = label;
+                    var style = new Style(id, labels.TryGetValue("en_us", out var english) ? english : Label(name) ?? id, labels);
                     if (id == DefaultId) styles[0] = style;
                     else styles.Add(style);
                 }
@@ -117,11 +119,14 @@ internal sealed class MaterialScreen
         if (!TexturePath.IsMatch(path)) return null;
         int border = 0;
         if (definition.TryGetValue("border", out JToken? value) && !TryInt(value, out border)) return null;
-        if (x < 0 || y < 0 || w <= 0 || h <= 0 || border < 0 || (long)border * 2 >= Math.Min(w, h)) return null;
+        int borderY = border;
+        if (definition.TryGetValue("borderY", out value) && !TryInt(value, out borderY)) return null;
+        if (x < 0 || y < 0 || w <= 0 || h <= 0 || border < 0 || borderY < 0 ||
+            (long)border * 2 >= Math.Min(w, h) || (long)borderY * 2 >= h) return null;
         bool dark = definition["dark"]?.Type == JTokenType.Boolean ? (bool)definition["dark"]! : pack.Dark;
         // Older PNG-only overrides contain full-color icons rather than tintable white masks.
         bool mask = !inherited && definition["mask"]?.Type == JTokenType.Boolean && (bool)definition["mask"]!;
-        return new Image(Path.Combine(pack.Assets, path), x, y, w, h, border, dark, mask);
+        return new Image(Path.Combine(pack.Assets, path), x, y, w, h, border, borderY, dark, mask);
     }
 
     private static bool TryInt(JToken token, out int value)
@@ -137,7 +142,7 @@ internal sealed class MaterialScreen
         internal JObject Images { get; } = images;
     }
 
-    internal sealed class Image(string path, int x, int y, int width, int height, int border, bool dark, bool mask)
+    internal sealed class Image(string path, int x, int y, int width, int height, int border, int borderY, bool dark, bool mask)
     {
         internal string Path { get; } = path;
         internal int X { get; } = x;
@@ -145,6 +150,7 @@ internal sealed class MaterialScreen
         internal int Width { get; } = width;
         internal int Height { get; } = height;
         internal int Border { get; } = border;
+        internal int BorderY { get; } = borderY;
         internal bool Dark { get; } = dark;
         internal bool Mask { get; } = mask;
         internal bool Fits(int width, int height) => X <= width - Width && Y <= height - Height;

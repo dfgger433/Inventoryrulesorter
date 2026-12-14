@@ -1,17 +1,19 @@
 Inventory Rule Sorter GUI textures
 
-Settings gear: Modernity-GTNH contributors, Forestry gearTin.png
-https://github.com/ModernityGTNH/Modernity-GTNH/blob/584fff9888e014ef470d94f019f20a8d0f63be53/assets/forestry/textures/items/gearTin.png
-The transparent one-pixel margin was trimmed. See the source pack LICENSE.md
-and DETAILED_LIST_OF_TEXTURES_LICENSING.md for per-texture terms.
+The settings sliders, close mark and dropdown arrows are original pixel masks
+for this editor. The unused slot's right and bottom edges use the panel outline.
+External Inventory Bogo Sorter icons, when configured, are not bundled here.
 
 Modernity-GTNH-Dark-UI: https://github.com/ModernityGTNH/Modernity-GTNH-Dark-UI
 The panel, buttons and inputs use the dark recipebg.png, widgets.png and
 text_field.png via the local Not Enough Items dark_recipe_background.png,
 dark_button_backgrounds.png and search_and_tooltip.png sheets. Cropped the
-visible frame and widget rows; adapted bevels for pressed, selected and primary
-faces. The header reuses the input frame. The well retains the dark AE2
-terminal.png slot. Switches are from the local Not Enough Items dark adaptation
+visible frame and widget rows; adapted the pressed bevel. Selected and primary
+buttons reuse the hover row. The header and content areas reuse the input frame.
+The sheet retains unused alternate bevels and the dark AE2 terminal.png slot.
+The scrollbar.png track and thumb follow the vertical NEI Modernity frames
+with the local Not Enough Items dark palette, repacked for this editor.
+Switches are from the local Not Enough Items dark adaptation
 of AE2 checkbox.png (dark_toggle_and_radio.png), not an upstream switch sheet.
 https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/f0ee8bf4bf35431b9f43788401aa609ca2adbcef/src/main/resources/assets/ae2/textures/guis
 

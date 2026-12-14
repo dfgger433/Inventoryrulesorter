@@ -39,8 +39,9 @@ internal sealed class SortButton
         if (Event.current.type == EventType.Repaint && bounds.Contains(Event.current.mousePosition))
         {
             hintStyle ??= new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleCenter };
-            string hint = key == KeyCode.None ? "Sort" : $"Sort [{key}]";
-            float width = hintStyle.CalcSize(new GUIContent(hint)).x + 12;
+            hintStyle.font = theme.Body.font;
+            string hint = key == KeyCode.None ? theme.Text.Get("container.sort") : theme.Text.Get("container.sortKey", theme.Text.KeyName(key));
+            float width = Mathf.Min(Screen.width, hintStyle.CalcSize(new GUIContent(hint)).x + 12);
             GUI.Box(new Rect(Mathf.Clamp(bounds.center.x - width / 2, 0, Screen.width - width),
                 bounds.y >= 26 ? bounds.y - 26 : bounds.yMax + 4, width, 22), hint, hintStyle);
         }
