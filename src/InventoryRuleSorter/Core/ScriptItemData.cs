@@ -30,9 +30,14 @@ internal static class ScriptItemData
         Add(data, "tags", Strings(engine, item.Tags));
         Add(data, "qualities", FillNumbers(data.Get("qualities").AsObject(), item.CraftingQualities));
         Add(data, "roles", Roles(engine, item.CraftingRoles));
+        Add(data, "materialRecipe", item.FirstTierMaterial is { } family ? (JsValue)family.Root : JsValue.Null);
+        Add(data, "materialGroup", item.MaterialDependencyGroup is { } group ? (JsValue)group : JsValue.Null);
+        Add(data, "isRecipeMaterial", item.IsRecipeMaterial);
+        Add(data, "materialTier", Number(item.MaterialTier));
         Add(data, "modId", item.ModId);
         Add(data, "modName", item.ModName);
         Add(data, "isVanilla", item.IsVanilla);
+        Add(data, "vanillaGroup", VanillaVisualGroups.Find(item) is { } purpose ? (JsValue)purpose : JsValue.Null);
         Add(data, "equipmentSlot", item.EquipmentSlot);
         Add(data, "wearable", item.Wearable.HasValue ? (JsValue)item.Wearable.Value : JsValue.Null);
         Add(data, "iconName", item.IconName);

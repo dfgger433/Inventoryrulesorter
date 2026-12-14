@@ -139,11 +139,27 @@ namespace InventoryRuleSorter
         public IReadOnlyDictionary<string, double> CraftingQualities { get; }
 
         internal MaterialFamily? MaterialGrouping { get; private set; }
+        internal MaterialFamily? FirstTierMaterial { get; private set; }
+        internal string? MaterialDependencyGroup { get; private set; }
+        internal bool IsRecipeMaterial { get; private set; }
+        internal int? MaterialTier { get; private set; }
+        internal bool IsBatteryUpgrade { get; private set; }
+        private IEnumerable<string>? consumedBy;
+        internal IEnumerable<string> RecipeConsumers => consumedBy ??
+            recipes?.Where(pair => (pair.Value & CraftingRole.Material) != 0).Select(pair => pair.Key)
+            ?? Enumerable.Empty<string>();
 
-        internal ItemInfo WithMaterialFamily(MaterialFamily family)
+        internal ItemInfo WithMaterialFamily(MaterialFamily? family, MaterialFamily? firstTier = null,
+            (bool IsMaterial, int? Level) tier = default, string? dependencyGroup = null,
+            IEnumerable<string>? consumers = null, bool isBatteryUpgrade = false)
         {
             var copy = (ItemInfo)MemberwiseClone();
+            copy.consumedBy = consumers;
+            copy.IsBatteryUpgrade = isBatteryUpgrade;
             copy.MaterialGrouping = family;
+            copy.FirstTierMaterial = firstTier;
+            copy.MaterialDependencyGroup = dependencyGroup;
+            (copy.IsRecipeMaterial, copy.MaterialTier) = tier;
             return copy;
         }
 
@@ -235,19 +251,36 @@ namespace InventoryRuleSorter
                 RegistryOrder, ModId, Tags, Wearable, CraftingQualities, ammoRounds, ammoMaxRounds, ammoType,
                 batteryCharge, batteryMaxCharge, batteryType, liquidTotal, liquidCapacity, liquidContents)
             { craftingRoles = this.craftingRoles, recipes = this.recipes, IconName = this.IconName, IconAspect = this.IconAspect,
+                consumedBy = this.consumedBy, IsBatteryUpgrade = this.IsBatteryUpgrade,
                 IconShape = this.IconShape, WearableVisualOffset = this.WearableVisualOffset, MaterialGrouping = this.MaterialGrouping,
+                FirstTierMaterial = this.FirstTierMaterial, MaterialDependencyGroup = this.MaterialDependencyGroup,
+                IsRecipeMaterial = this.IsRecipeMaterial, MaterialTier = this.MaterialTier,
                 IsContainer = this.IsContainer, ContainerCapacity = this.ContainerCapacity,
-                IsLiquidContainer = this.IsLiquidContainer || liquidCapacity.HasValue || liquidContents != null || liquidTotal.HasValue,
+                // NEI also supplies contents for liquid rows and empty lists for non-vessel mod definitions.
+                IsLiquidContainer = this.IsLiquidContainer || (FiniteOrMissing(liquidCapacity) > 0 && CanGroupAsLiquidContainer()),
                 LiquidCapacity = liquidCapacity.HasValue ? FiniteOrMissing(liquidCapacity) : this.LiquidCapacity };
 
-        /// <summary>Gets whether the item has a solid-storage component.</summary>
+        /// <summary>Gets whether the item belongs to the solid storage group.</summary>
         internal bool IsContainer { get; private set; }
+
+        internal bool IsVanillaMiniFleshRebuilder => IsVanilla && Id.Equals("minifleshrebuilder", StringComparison.OrdinalIgnoreCase);
+        internal bool IsVanillaCerealBowl => IsVanilla && Id.Equals("bowlofcereal", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Gets the total weight the solid-storage component can hold, in kilograms.</summary>
         internal double? ContainerCapacity { get; private set; }
 
         /// <summary>Gets whether the item is a liquid container, even if it is empty.</summary>
         internal bool IsLiquidContainer { get; private set; }
+
+        private bool CanGroupAsLiquidContainer()
+        {
+            // The cereal bowl and medicines have liquid data but are grouped by their use.
+            if (IsVanillaCerealBowl) return false;
+            if (Category.Trim().ToLowerInvariant() is "liquid" or "drug" or "medical" or "medicine" or "modstim") return false;
+            if (Tags.Contains("medicine", StringComparer.OrdinalIgnoreCase) || Tags.Contains("drug", StringComparer.OrdinalIgnoreCase))
+                return false;
+            return VanillaVisualGroups.Find(this) is not (VanillaVisualGroups.Injectors or VanillaVisualGroups.Medication);
+        }
 
         /// <summary>Returns a snapshot with the item's storage capabilities.</summary>
         /// <param name="isContainer">Whether the item has a solid-storage component.</param>
@@ -258,9 +291,10 @@ namespace InventoryRuleSorter
         public ItemInfo WithContainerInfo(bool isContainer, double? containerCapacity, bool isLiquidContainer, double? liquidCapacity)
         {
             var copy = (ItemInfo)MemberwiseClone();
-            copy.IsContainer = isContainer;
+            // The rebuilder has an internal input slot, not general-purpose storage.
+            copy.IsContainer = isContainer && !IsVanillaMiniFleshRebuilder;
             copy.ContainerCapacity = isContainer && containerCapacity >= 0 ? FiniteOrMissing(containerCapacity) : null;
-            copy.IsLiquidContainer = isLiquidContainer;
+            copy.IsLiquidContainer = isLiquidContainer && CanGroupAsLiquidContainer();
             copy.LiquidCapacity = isLiquidContainer && liquidCapacity >= 0 ? FiniteOrMissing(liquidCapacity) : null;
             return copy;
         }

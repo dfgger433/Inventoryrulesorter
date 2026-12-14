@@ -260,8 +260,9 @@ public static class GameItemCatalog
             var metadata = definitions.Select(pair => (pair.Key, pair.Value?.category, pair.Value?.tags,
                 (IEnumerable<CraftingQuality>?)pair.Value?.qualities));
             materialRecipes = (recipes, recipes.Count, items, items.Count, GameMaterialRecipes.Build(metadata, recipes));
+            SortDebugLogger.LogMaterialIndex(materialRecipes.Index, definitions.Count, recipes.Count);
         }
-        return materialRecipes.Index.Find(item.Id) is { } family ? item.WithMaterialFamily(family) : item;
+        return materialRecipes.Index.Apply(item);
     }
 
     internal static ItemInfo WithRecipes(ItemInfo item, global::ItemInfo? info)
