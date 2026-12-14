@@ -104,7 +104,7 @@ public sealed class BlockGraphFileTests
             Assert.IsNull(restored.CustomTags.Single().Condition);
             Assert.AreEqual("machete", restored.CustomTags.Single().ItemIds.Single());
             Assert.AreEqual(0, System.IO.Directory.GetFiles(path, "*.js", System.IO.SearchOption.AllDirectories).Length);
-            Assert.AreEqual(0, System.IO.Directory.GetFiles(path, "*.json").Length);
+            Assert.AreEqual("enabled.json", System.IO.Path.GetFileName(System.IO.Directory.GetFiles(path, "*.json").Single()));
         }
         finally
         {

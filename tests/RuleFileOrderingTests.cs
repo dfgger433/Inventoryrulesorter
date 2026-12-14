@@ -47,7 +47,7 @@ public sealed class RuleFileOrderingTests
     }
 
     [TestMethod]
-    public void SaveMigratesNumericNamesAndKeepsPriorityThroughReordering()
+    public void SaveKeepsDefinitionNamesAndUsesOnlyManifestForReordering()
     {
         InTemporaryDirectory(root =>
         {
@@ -59,16 +59,63 @@ public sealed class RuleFileOrderingTests
 
             ProfileStore.Save(path, profile);
             string first = Path.Combine(path, "z-first.json");
-            string second = Path.Combine(path, "name.json");
-            Assert.AreEqual(1, (int?)JObject.Parse(File.ReadAllText(first))["order"]);
-            Assert.AreEqual(2, (int?)JObject.Parse(File.ReadAllText(second))["order"]);
-            Assert.IsFalse(File.Exists(Path.Combine(path, legacyFile)));
+            string second = Path.Combine(path, legacyFile);
+            Assert.IsNull(JObject.Parse(File.ReadAllText(first))["order"]);
+            Assert.IsNull(JObject.Parse(File.ReadAllText(second))["order"]);
+            string[] Enabled() => JObject.Parse(File.ReadAllText(Path.Combine(path, "enabled.json")))["enabled"]!.ToObject<string[]>()!;
+            CollectionAssert.AreEqual(new[] { "z-first.json", legacyFile }, Enabled());
             Assert.IsTrue(File.Exists(Path.Combine(path + ".bak", legacyFile)));
             CollectionAssert.AreEqual(new[] { RuleKind.Weight, RuleKind.Name }, ProfileStore.Load(path).Rules.Select(rule => rule.Kind).ToArray());
 
             ProfileStore.Save(path, new SortProfile(profile.Rules.Reverse()));
-            Assert.AreEqual(2, (int?)JObject.Parse(File.ReadAllText(first))["order"]);
-            Assert.AreEqual(1, (int?)JObject.Parse(File.ReadAllText(second))["order"]);
+            CollectionAssert.AreEqual(new[] { legacyFile, "z-first.json" }, Enabled());
+            Assert.AreEqual(3, Directory.GetFiles(path).Length);
+        });
+    }
+
+    [TestMethod]
+    public void DisabledDefinitionsAndCatalogsSurviveSaveWithoutBeingLoaded()
+    {
+        InTemporaryDirectory(path =>
+        {
+            File.WriteAllText(Path.Combine(path, "enabled.json"), """{"enabled":["b.json","a.json"]}""");
+            File.WriteAllText(Path.Combine(path, "a.json"), """{"kind":"Id","order":-1}""");
+            File.WriteAllText(Path.Combine(path, "b.json"), """{"kind":"Name","order":99}""");
+            File.WriteAllText(Path.Combine(path, "inactive.json"), "unfinished");
+            File.WriteAllText(Path.Combine(path, "custom-names.json"), "translations");
+            var profile = InventorySortApi.LoadRuleDirectory(path);
+            CollectionAssert.AreEqual(new[] { RuleKind.Name, RuleKind.Id }, profile.Rules.Select(rule => rule.Kind).ToArray());
+            int warnings = 0;
+            Assert.AreEqual(2, ProfileStore.ReadRuleFiles(path, _ => warnings++).Count);
+            Assert.AreEqual(1, warnings);
+            ProfileStore.Save(path, SortProfile.Empty);
+            Assert.AreEqual(0, ProfileStore.Load(path).Rules.Count);
+            Assert.AreEqual("unfinished", File.ReadAllText(Path.Combine(path, "inactive.json")));
+            Assert.AreEqual("translations", File.ReadAllText(Path.Combine(path, "custom-names.json")));
+            Assert.AreEqual(2, ProfileStore.ReadRuleFiles(path, _ => { }).Count);
+            ProfileStore.Save(path, new SortProfile([profile.Rules[1].WithDirection(true)]));
+            Assert.IsTrue(ProfileStore.Load(path).Rules.Single().Descending);
+            Assert.AreEqual(5, Directory.GetFiles(path).Length);
+        });
+    }
+
+    [TestMethod]
+    [DataRow("{}")]
+    [DataRow("not json")]
+    [DataRow("""{"enabled":["missing.json"]}""")]
+    [DataRow("""{"enabled":["enabled.json"]}""")]
+    [DataRow("""{"enabled":["custom-names.json"]}""")]
+    [DataRow("""{"enabled":["../other.json"]}""")]
+    [DataRow("""{"enabled":["a.json","A.json"]}""")]
+    [DataRow("""{"enabled":[null]}""")]
+    public void InvalidManifestDoesNotFallBackToAllRules(string value)
+    {
+        InTemporaryDirectory(path =>
+        {
+            File.WriteAllText(Path.Combine(path, "a.json"), """{"kind":"Id"}""");
+            File.WriteAllText(Path.Combine(path, "enabled.json"), value);
+            var ex = Assert.ThrowsExactly<InvalidDataException>(() => ProfileStore.Load(path));
+            StringAssert.Contains(ex.Message, "enabled.json");
         });
     }
 
@@ -77,6 +124,10 @@ public sealed class RuleFileOrderingTests
         string path = Path.Combine(AppContext.BaseDirectory, "InventoryRuleSorter-orders-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(path);
         try { action(path); }
-        finally { Directory.Delete(path, recursive: true); }
+        finally
+        {
+            Directory.Delete(path, recursive: true);
+            if (Directory.Exists(path + ".bak")) Directory.Delete(path + ".bak", recursive: true);
+        }
     }
 }

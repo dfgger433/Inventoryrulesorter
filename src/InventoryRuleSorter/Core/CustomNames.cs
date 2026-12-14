@@ -7,16 +7,14 @@ using Newtonsoft.Json.Linq;
 
 namespace InventoryRuleSorter;
 
-// Name catalogs are player data, separate from both the shipped locales and the
-// active rules directory that ProfileStore replaces as a unit on save.
+// Name catalogs are player data, not rule definitions.
 internal static class CustomNames
 {
-    private const string FileName = "custom-names.json";
+    internal const string FileName = "custom-names.json";
     internal const string Default = "default";
 
     internal static bool IsCatalog(string path) =>
-        string.Equals(Path.GetFileName(path), FileName, StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), "rule-candidates", StringComparison.OrdinalIgnoreCase);
+        string.Equals(Path.GetFileName(path), FileName, StringComparison.OrdinalIgnoreCase);
 
     internal static string RuleKey(SortRule rule) => "rule.custom." + rule.Kind + "." + rule.DisplayName;
     internal static string TagKey(CustomTag tag) => "tag.custom." + tag.Name;
@@ -38,7 +36,7 @@ internal static class CustomNames
     private static void Visit(string root, string prefix, IEnumerable<(string Key, string Name)>? names,
         Action<string, string, string>? add, Action<string>? warn)
     {
-        string directory = Path.Combine(root, "rule-candidates");
+        string directory = Path.Combine(root, "rules");
         if (prefix == "tag.custom.") directory = Path.Combine(directory, "scripts");
         string path = Path.Combine(directory, FileName);
         try
