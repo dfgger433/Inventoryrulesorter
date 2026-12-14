@@ -1,35 +1,75 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Inventory Rule Sorter rule",
+  "title": "Inventory Rule Sorter: one sorting rule",
+  "description": "One rule per JSON file in rules/. List its filename in rules/enabled.json to activate it. This schema is not for the manifest, custom-names.json or tag definitions.",
   "type": "object",
   "required": ["kind"],
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
-    "name": { "type": "string", "description": "Display label. Defaults to the file stem when blank or omitted." },
-    "order": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647, "description": "Priority in the rule directory (lower first). Rules without order follow ordered rules, in filename order." },
-    "kind": {
-      "enum": ["Category", "EquipmentSlot", "ModName", "Name", "Id", "IdCluster", "IdSimilarity", "VisualSimilarity", "Weight", "Value", "Condition", "Count", "RegistryOrder", "Group", "AmmoRounds", "AmmoMaxRounds", "BatteryCharge", "BatteryMaxCharge", "LiquidTotal", "LiquidCapacity", "MaterialRecipe", "LiquidContents", "ContainerGroup", "LiquidContainerGroup"]
+    "$schema": { "type": "string", "examples": ["../docs/inventory-rule.schema.json"] },
+    "name": {
+      "type": "string",
+      "description": "Display name or preset translation key. A missing or blank name falls back to the filename without its extension.",
+      "examples": ["Medical first", "rule.name.ModName"]
     },
-    "descending": { "type": "boolean", "default": false },
-    "orderedValues": { "type": "array", "items": { "type": "string" }, "description": "Explicit priorities for text rules." },
-    "groups": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/group" } },
-    "customTag": { "type": "string", "pattern": "\\S", "description": "Plugin-relative visual tag reference, e.g. ./scripts/visual-similarity.js. Legacy tag names are also accepted." },
-    "script": { "type": "string", "pattern": "\\S", "description": "JavaScript source declaring score(distance) and optionally classifyItem(item, context). Mutually exclusive with scriptFile." },
-    "scriptFile": { "type": "string", "pattern": "\\S", "description": "Path to a VisualSimilarity .js script, relative to the rule directory. Mutually exclusive with script." }
+    "order": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "deprecated": true,
+      "description": "Legacy priority (smallest first) for directories without enabled.json. Use the enabled array for new profiles."
+    },
+    "kind": {
+      "description": "Comparison applied to items still tied after preceding rules.",
+      "enum": [
+        "Category", "EquipmentSlot", "ModName", "Name", "Id", "MaterialRecipe",
+        "IdCluster", "IdSimilarity", "Weight", "Value", "Condition", "Count", "RegistryOrder",
+        "AmmoRounds", "AmmoMaxRounds", "BatteryCharge", "BatteryMaxCharge",
+        "LiquidTotal", "LiquidCapacity", "LiquidContents", "ContainerGroup", "LiquidContainerGroup",
+        "Group", "VisualSimilarity"
+      ]
+    },
+    "descending": {
+      "type": "boolean",
+      "default": false,
+      "description": "Reverse the order of known values or matched groups. Unmatched items still come last."
+    },
+    "orderedValues": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Priorities for text rules or base material IDs for the legacy MaterialRecipe rule. Omit for other kinds.",
+      "examples": [["medical", "tool"]]
+    },
+    "groups": {
+      "description": "Group only. The first matching group wins; subsequent rules break ties.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/group" }
+    },
+    "customTag": {
+      "$ref": "#/$defs/tagReference",
+      "description": "VisualSimilarity only. Reference one visual tag that provides score(distance) and optionally classifyItem(item, context).",
+      "examples": ["./rules/scripts/visual-similarity.js", "./rules/tags/my-visual.json"]
+    },
+    "script": {
+      "$ref": "#/$defs/nonblank",
+      "description": "Direct VisualSimilarity JavaScript defining score(distance) and optionally classifyItem(item, context). Prefer customTag for a reusable visual tag."
+    },
+    "scriptFile": { "$ref": "#/$defs/scriptFile" }
   },
   "allOf": [
     {
-      "if": { "properties": { "kind": { "const": "Group" } }, "required": ["kind"] },
-      "then": { "required": ["groups"] },
-      "else": { "not": { "required": ["groups"] } }
+      "if": {
+        "properties": {
+          "kind": { "enum": ["Category", "EquipmentSlot", "ModName", "Name", "Id", "MaterialRecipe"] }
+        }
+      },
+      "else": { "properties": { "orderedValues": { "maxItems": 0 } } }
     },
     {
-      "if": {
-        "properties": { "kind": { "enum": ["IdCluster", "IdSimilarity", "Weight", "Value", "Condition", "Count", "RegistryOrder", "Group", "AmmoRounds", "AmmoMaxRounds", "BatteryCharge", "BatteryMaxCharge", "LiquidTotal", "LiquidCapacity", "LiquidContents", "ContainerGroup", "LiquidContainerGroup"] } },
-        "required": ["kind"]
-      },
-      "then": { "properties": { "orderedValues": { "maxItems": 0 } } }
+      "if": { "properties": { "kind": { "const": "Group" } }, "required": ["kind"] },
+      "then": { "required": ["groups"] },
+      "else": { "properties": { "groups": false } }
     },
     {
       "if": { "properties": { "kind": { "const": "VisualSimilarity" } }, "required": ["kind"] },
@@ -38,17 +78,38 @@
           { "required": ["customTag"] },
           { "required": ["script"] },
           { "required": ["scriptFile"] }
-        ],
-        "properties": { "groups": { "maxItems": 0 }, "orderedValues": { "maxItems": 0 } }
+        ]
       },
       "else": {
-        "not": { "anyOf": [{ "required": ["customTag"] }, { "required": ["script"] }, { "required": ["scriptFile"] }] }
+        "properties": { "customTag": false, "script": false, "scriptFile": false }
       }
     }
   ],
   "$defs": {
+    "nonblank": { "type": "string", "pattern": "\\S" },
+    "scriptFile": {
+      "type": "string",
+      "description": "Use ./rules/scripts/<filename>.js relative to the plugin root, without subdirectories. Legacy rule-relative scripts are also supported. The loader checks file existence and JavaScript entry points.",
+      "not": { "pattern": "[<>:\"|?*\\u0000-\\u001F]" },
+      "anyOf": [
+        {
+          "title": "Shared script",
+          "pattern": "^\\./(?:rules|rule-candidates)/scripts/[^/\\\\]+\\.[jJ][sS]$"
+        },
+        {
+          "title": "Legacy rule-relative script",
+          "pattern": "^(?!\\./(?:rules|rule-candidates)/)(?:(?!\\.\\.[/\\\\])[^/\\\\]+[/\\\\])*[^/\\\\]+\\.[jJ][sS]$"
+        }
+      ],
+      "examples": ["./rules/scripts/visual-similarity.js", "./rules/scripts/supplies.js"]
+    },
+    "tagReference": {
+      "$ref": "#/$defs/nonblank",
+      "description": "A built-in script path, a player tag JSON path (not its backing script), or a legacy tag name. The loader resolves the reference and checks the tag type."
+    },
     "group": {
       "type": "object",
+      "description": "Choose exactly one condition: a field match, inline JavaScript or a JavaScript file.",
       "required": ["name"],
       "oneOf": [
         { "required": ["match"] },
@@ -57,20 +118,69 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "pattern": "\\S" },
-        "script": { "type": "string", "pattern": "\\S", "description": "JavaScript source declaring function matches(item, context), returning a boolean. Mutually exclusive with match and scriptFile." },
-        "scriptFile": { "type": "string", "pattern": "\\S", "description": "Path to a .js condition file, relative to the rule directory. Mutually exclusive with match and script." },
-        "match": {
-          "type": "object",
-          "minProperties": 1,
-          "propertyNames": { "enum": ["Id", "Name", "Category", "EquipmentSlot", "ModId", "ModName", "Tag", "CustomTag", "Quality", "AmmoRounds", "AmmoMaxRounds", "AmmoType", "BatteryCharge", "BatteryMaxCharge", "BatteryType", "Liquid", "LiquidTotal", "LiquidCapacity", "HasAmmo", "HasBattery", "HasLiquid"] },
-          "additionalProperties": {
-            "type": "array",
-            "minItems": 1,
-            "items": { "type": "string", "pattern": "\\S" }
-          }
+        "name": { "$ref": "#/$defs/nonblank" },
+        "match": { "$ref": "#/$defs/match" },
+        "script": {
+          "$ref": "#/$defs/nonblank",
+          "description": "JavaScript defining matches(item, context), returning a boolean."
+        },
+        "scriptFile": {
+          "$ref": "#/$defs/scriptFile",
+          "description": "Group condition file defining matches(item, context), returning a boolean."
         }
       }
+    },
+    "matchValues": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/nonblank" }
+    },
+    "match": {
+      "type": "object",
+      "description": "All fields must match. Within a field, any listed value matches. Write numbers and booleans as strings.",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "Id": { "$ref": "#/$defs/matchValues", "examples": [["bandage", "sterilizedbandage"]] },
+        "Name": { "$ref": "#/$defs/matchValues" },
+        "Category": { "$ref": "#/$defs/matchValues", "examples": [["medical"]] },
+        "EquipmentSlot": { "$ref": "#/$defs/matchValues" },
+        "ModId": { "$ref": "#/$defs/matchValues" },
+        "ModName": { "$ref": "#/$defs/matchValues" },
+        "Tag": { "$ref": "#/$defs/matchValues", "description": "Tags on the item itself." },
+        "CustomTag": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/tagReference" },
+          "description": "References to static or boolean tags in the profile, not visual scoring tags.",
+          "examples": [["./rules/scripts/tool.js", "./rules/tags/supplies.json"]]
+        },
+        "Quality": { "$ref": "#/$defs/matchValues" },
+        "AmmoType": { "$ref": "#/$defs/matchValues" },
+        "AmmoRounds": { "$ref": "#/$defs/matchValues" },
+        "AmmoMaxRounds": { "$ref": "#/$defs/matchValues" },
+        "BatteryType": { "$ref": "#/$defs/matchValues" },
+        "BatteryCharge": { "$ref": "#/$defs/matchValues", "examples": [["0"]] },
+        "BatteryMaxCharge": { "$ref": "#/$defs/matchValues" },
+        "Liquid": { "$ref": "#/$defs/matchValues", "examples": [["water"]] },
+        "LiquidTotal": { "$ref": "#/$defs/matchValues" },
+        "LiquidCapacity": { "$ref": "#/$defs/matchValues" },
+        "HasAmmo": { "$ref": "#/$defs/matchValues" },
+        "HasBattery": { "$ref": "#/$defs/matchValues" },
+        "HasLiquid": { "$ref": "#/$defs/matchValues", "examples": [["true"], ["false"]] }
+      }
     }
-  }
+  },
+  "examples": [
+    { "kind": "ModName", "name": "rule.name.ModName", "descending": false },
+    { "kind": "VisualSimilarity", "customTag": "./rules/scripts/visual-similarity.js" },
+    { "kind": "Category", "orderedValues": ["medical", "tool"] },
+    {
+      "kind": "Group",
+      "groups": [
+        { "name": "Tools", "match": { "CustomTag": ["./rules/scripts/tool.js"] } },
+        { "name": "Water", "match": { "HasLiquid": ["true"], "Liquid": ["water"] } }
+      ]
+    }
+  ]
 }

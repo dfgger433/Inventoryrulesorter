@@ -10,7 +10,7 @@ internal static class VanillaVisualGroups
     internal const string Injectors = "vanilla:22:injectors";
     internal const string Medication = "vanilla:23:medication";
 
-    // The ordinal prefixes give sorting and outlines the same order as docs/VANILLA-GROUPS.md.
+    // The ordinal prefixes give sorting and outlines the same order as docs/en/VANILLA-GROUPS.md.
     internal static string? Find(ItemInfo item) => !item.IsVanilla ? null : item.Id switch
     {
         "box" or "medkit" or "toolbox" => "vanilla:01:boxes",

@@ -1,12 +1,16 @@
 # 原版物品分类扫描
 
+[文档首页](README.md) · [English](../en/VANILLA-CLASSIFICATION.md)
+
 ## 扫描来源
 
 扫描对象是本机 `CasualtiesUnknown_Data/Managed/Assembly-CSharp.dll` 对应的反编译物品表与配方表。程序集 SHA-256：`48C7F2296FC4A659FAAE3B1822884CA5B7FF73D6767EF159E6A6C2BC0B2D38F1`。原版注册了 **300 条**物品定义、**137 个**配方。
 
 此清单描述这份本机程序集中的定义。游戏内实际物品的数量、状态与液体容器内容可能随存档、模组和运行状态变化。
 
-## 可直接使用的静态字段
+## 原版物品定义的静态字段
+
+下表中的 `ItemInfo` 是游戏的物品定义类型。扫描到的字段并不都是排序器 `ItemInfo` 的公开属性或 JSON 分组条件。
 
 | 字段 | 本机原版数据 | 物品定义来源 |
 | --- | --- | --- |
@@ -57,14 +61,16 @@
 
 `cutting` 和 `hammering` 的配方输入多用 `destroyItem = false`，即不直接销毁输入，不代表没有消耗：固体性质输入仍会扣耐久，耗尽后物品可能消失。例如铁钉（`nails=5`）制作材料包时扣 20%，帆布（`rippable=1`）撕绷带时扣 100%。这两者和能捶打的木棍都有 `material` 标签，不会仅因配方保留该输入而进入默认视觉工具组。
 
-在本次扫描的 300 个原版定义中，27 个有 `tool` 类别或标签且不带 `material` 标签。脆弱小刀（`flimsyknife`）类别虽是 `custom`，但带 `tool` 标签，与粗制菜刀（`crudecleaver`）同属切割工具；切割等级 8 先于 40。反例是营火（`campfire`）：它有 `heatsource=20`，能在配方中提供热量，但没有 `tool` 类别或标签，不是默认视觉工具。[默认分组与等级顺序](<VISUAL-SIMILARITY.md#分组顺序>)
+在本次扫描的 300 个原版定义中，27 个有 `tool` 类别或标签且不带 `material` 标签。默认规则优先判断装备，并明确排除原版迷你血肉重塑仪（`minifleshrebuilder`），将其归入[原版用途组](VANILLA-GROUPS.md)中的「急救与复苏器械」。
 
-液体性质来自 `Liquids.Registry` 的 `LiquidType.qualities`。液体容器的实时内容来自 `WaterContainerItem.stack`，因此静态物品排序读取 `ItemInfo.qualities`，液体容器内容需要结合实例状态判断。
+脆弱小刀（`flimsyknife`）类别虽是 `custom`，但带 `tool` 标签，与粗制菜刀（`crudecleaver`）同属切割工具；切割等级 8 先于 40。反例是营火（`campfire`）：它有 `heatsource=20`，能在配方中提供热量，但没有 `tool` 类别或标签，不是默认视觉工具。[默认分组与等级顺序](VISUAL-SIMILARITY.md#分组顺序)
+
+液体性质来自 `Liquids.Registry` 的 `LiquidType.qualities`。液体容器的实时内容来自 `WaterContainerItem.stack`。物品本身的制作性质取自 `ItemInfo.qualities`；排序器另用 `ItemInfo.LiquidContents` 记录当前液体的 ID 和数量，用 `ItemInfo.LiquidQualities` 记录其中体积大于零的液体所提供的性质 ID。
 
 其他可用于分类的运行时信息包括 `Container.itemCount`、`Container.tagRestriction`、`BatteryItem.batteryType`、`BatteryItem.preset`、`AmmoScript.itemType`、`AmmoScript.ammoType`、`AmmoScript.rounds`、`AmmoScript.maxRounds`、枪械的 `roundsInMag`、`magCapacity`、`roundInChamber` 和 `LightItem` 组件。当前适配层会把弹药余量、电池电量、液体总量、容量和液体 ID 写入 `ItemInfo`。弹药枪械的余量包含弹匣余量和膛内的一发。容器内普通子物品不展开。
 
 ## 按制作性质分组
 
-可用自定义 `Group` 规则的 `Quality` 条件匹配可切割、可捶打、可撕碎的物品。每件物品进入第一个命中的组。[分组规则 JSON](<RULE-JSON.md#按自定义分组排序>) · [视觉分组顺序](<VISUAL-SIMILARITY.md#分组顺序>)
+可用自定义 `Group` 规则的 `Quality` 条件匹配可切割、可捶打、可撕碎的物品。每件物品进入第一个命中的组。[分组规则 JSON](RULE-JSON.md#按自定义分组排序) · [视觉分组顺序](VISUAL-SIMILARITY.md#分组顺序)
 
-扫描不会把 `usable`、`wearable`、`rec` 等布尔或数值字段自动塞入 `tags`。这些字段仍保留在游戏适配层，避免丢失语义。当前 JSON 分组面向稳定的文本属性和制作性质。
+扫描不会把 `usable`、`wearable`、`rec` 等布尔或数值字段自动转成 `tags`。游戏保留这些字段的原始含义，排序器单独公开了 `ItemInfo.Wearable`。除文本属性和制作性质外，JSON 分组还可匹配弹药、电池和液体的运行时字段，详见 [JSON Schema](../inventory-rule.schema.json)。

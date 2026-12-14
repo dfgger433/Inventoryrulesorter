@@ -1,101 +1,93 @@
 # Inventory Rule Sorter
 
-《未知伤亡》的可配置物品排序 Mod。全新安装先按配方排材料组，再用 **视觉同类相邻（JS）** 排列打平的物品。纤维和木屑按配方链分组，同槽位装备可按图标轮廓靠拢，工具可按制作性质和等级排列。[材料配方分组](<docs/MATERIAL-RECIPE.md>) · [视觉分组顺序与评分](<docs/VISUAL-SIMILARITY.md>)
+《未知伤亡》的物品排序 Mod。在背包里设置规则，打开容器后点击整理图标。只改变本机显示顺序。
 
-打开背包后，点重量与自定义区右边的 **Sort** 可编辑规则。启用的规则按列表从上到下生效，后面的规则只比较前面打平的物品。保存后，其他 Mod 的下一次 API 排序调用会使用新规则。
+Set sorting rules in your backpack in *Casualties: Unknown*. Click the sort icon beside an open container to reorder its contents on your screen only.
 
-随包提供来源模组、显示名称、三种物品 ID 排序、静态分组和视觉同类相邻候选，附带的 JavaScript 仅用于视觉排序。
+[简体中文](#使用指南与安装) · [English](#guide-and-installation)
 
-## 安装和试用
+## AI 使用声明 / AI disclosure
 
-依赖 BepInEx 5 和 [CUCoreLib](https://github.com/jimmyking9999999/CUCoreLib)。本地脚本使用 PowerShell 7 和 .NET SDK。项目位于游戏的 `mods` 之外时，给脚本传入 `-GameRoot "<游戏根目录>"`。
+生成式 AI 辅助整理文档、核对依赖许可和检查发布包。许可范围以权利人的原始条款为准。游戏内排序只用本地规则和脚本，不需要 AI 服务或 API 密钥。
 
-```powershell
-# 构建测试版、运行测试并安装
-pwsh -File ./scripts/Install.ps1 -Build -Configuration Debug
+Generative AI assisted with documentation, dependency license checks and release package review. The rights holders’ original terms govern. Sorting runs locally and requires no AI service or API key.
 
-# 运行测试并生成发布包与 SHA-256 校验文件
-pwsh -File ./scripts/Release.ps1
-```
+## 早期版本声明 / Early release 0.1.0
 
-手动全新安装时，将发布包里的整个 `InventoryRuleSorter` 文件夹放到 `BepInEx/plugins/` 下。手动升级前请备份已有的 `rules/`，保留自己的规则和脚本。单独构建的文件位于 `dist/<配置>/InventoryRuleSorter/`。[构建脚本](<scripts/Build.ps1>) · [安装脚本](<scripts/Install.ps1>)
+规则格式、默认分组和界面仍可能调整，不能保证兼容所有游戏版本和 Mod 组合。首次使用前请备份存档，升级前请另行备份插件和配置。
 
-Debug 版支持按住 **Shift** 点击背包的 **Sort**，查看按当前规则排序的物品。Release 版的 **Sort** 直接打开设置。材质格式见[材质包规范](<docs/MATERIAL-PACK-STRUCTURE.md>)。
+The rule format, default groups and UI may change. Compatibility depends on the game version and other mods. Back up your saves before first use and the plugin and settings before upgrading.
 
-### 查看分组边框
+## 使用指南与安装
 
-分组边框默认关闭。在 **Sort → 调试 → 分组边框** 中启用并点 **保存更改**，即可在 Debug 排序预览和兼容的 NotEnoughItems（NEI）右侧物品目录查看当前启用规则划出的范围。比如启用「来源模组 → 视觉同类相邻」时，先框同一来源，再框其中的装备槽位或工具组。相邻同组格子只描外缘；关闭所有规则则没有边框。
+### 安装与升级
 
-要让 NEI 采用已保存的规则，将其目录排序设置为 `CatalogSort = Rules`。在已核对的 NEI 0.3.30 中，视觉规则位于首位时，目录直接使用规则排出的顺序，来自不同模组的同槽位装备也能相邻。以来源模组规则开头时，NEI 会将同一来源的物品排在一起，并把液体放在该来源末尾。其他目录排序模式也能显示分组边框。
+1. 退出游戏，先安装 [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) 和 [CUCoreLib](https://github.com/jimmyking9999999/CUCoreLib)。
+2. 全新安装时，解压发布包，把整个 `InventoryRuleSorter` 文件夹放进游戏目录下的 `BepInEx/plugins/`，保留随包的运行库、规则、语言和材质。
+3. 确认 `InventoryRuleSorter.dll` 和 `InventoryContainerSorter.dll` 直接位于 `BepInEx/plugins/InventoryRuleSorter/` 下，再启动游戏。若背包里没有 **Sort**，先检查是否多套了一层目录，再查看 `BepInEx/LogOutput.log`。
 
-## 在背包里自定义标签和规则
+**升级时不要覆盖解压。** 把原插件目录和 `BepInEx/config/` 下对应的两份 `.cfg` 文件备份到插件目录之外，再用[源码安装脚本](docs/zh_cn/README.md#从源码构建与安装)迁移旧规则。脚本不在玩家 ZIP 中。[回退与卸载](docs/zh_cn/README.md#安装与升级)
 
-**Sort → 自定义标签** 内置「材料」「工具」「装备」。默认视觉规则通过 `context.group()` 读取这三个标签。可在 **静态物品 ID** 或 **JavaScript** 中编辑标签，再点 **保存更改** 应用到排序。[标签判定与脚本示例](<docs/DYNAMIC-TAGS.md>)
+### 第一次整理
 
-以默认方案为例，在 **自定义规则** 页点 **+ 新建规则**，输入「工具与材料优先」，在右侧 **自定义** 中先选「工具」，再选「材料」。点 **排序阶段…** 可查看规则优先级。新规则位于首位，保存后会先按工具、材料、其余物品分组，再在各组内应用视觉规则。
+1. 打开容器，点击格子旁的**整理图标**。默认先按来源模组区分物品，再在各来源内按装备、工具、容器等类别分组。
+2. 打开背包，点击 **Sort → 规则优先级**。规则从上到下生效，后一条只比较前面打平的物品。要把不同模组的同类物品放在一起，把**默认排序**移到**来源模组**之前。
+3. 点**保存更改**，回到容器再整理一次。要绑定快捷键，在 **Sort → 容器整理 → 排序按键设置** 中按下目标键，默认不绑定。
 
-已启用、使用 `matches(item, context)` 的自定义 JS 分组继续参与排序。已有的单组 JS 规则可在 **自定义规则** 页修改，新增 JS 分组请编辑规则 JSON。[自定义分组写法](<docs/RULE-JSON.md#按自定义分组排序>)
+整理不会移动实际物品或把顺序写入存档，联机时其他玩家无需安装。新放入的物品暂列末尾，再次整理即可归组。
 
-## 手动编辑规则文件
+[自定义标签与规则](docs/zh_cn/README.md#在背包里自定义标签和规则) · [规则编写语法](docs/zh_cn/SYNTAX.md) · [进阶设置与开发](docs/zh_cn/README.md) · [更新记录](docs/zh_cn/CHANGELOG.md)
 
-可在 JSON 中按物品字段排序，或用 `Group` 自定义物品分组。[规则 JSON 规范](<docs/RULE-JSON.md>) · [JSON Schema](<docs/inventory-rule.schema.json>)
+## 第三方许可与素材来源
 
-`rules/` 下每个 JSON 对应一条规则。规则列表显示文件内的 `name`，缺省或留空时显示去掉 `.json` 的完整文件名。游戏启动时按文件名排序。要让医疗类别优先于全新安装的视觉规则，可把下面的例子另存为 `0000-medical.json`，排在 `0001.json` 之前。空目录表示不用任何规则。手动修改后重启游戏读取。
+Copyright (c) 2026 Inventory Rule Sorter contributors
 
-```json
-{
-  "name": "医疗用品优先",
-  "kind": "Category",
-  "descending": false,
-  "orderedValues": ["medical", "custom", "tool"]
-}
-```
+本项目的原创代码、规则脚本和文档采用 [GNU LGPL 第 3 版](LICENSE)（`LGPL-3.0-only`）。分发插件时请保留版权和许可声明，并按许可要求提供对应源码。**素材和第三方组件沿用各自的许可，LGPL 不适用于整个 ZIP。**
 
-`name` 可自由命名。`kind` 决定比较方式，使用 [RuleKind](<src/InventoryRuleSorter/Core/SortProfile.cs#L9>) 中的名称。`descending` 控制升序或降序。`orderedValues` 可省略，用于指定文本值的优先顺序。「来源模组」规则在升序和降序下都将原版列为第一个来源，其他模组可用 CUCoreLib 提供的来源 ID 指定优先顺序。
+| 组件或素材 | 来源与适用条款 |
+| --- | --- |
+| 随包运行库 | Jint（BSD-2-Clause）、Acornima（BSD-3-Clause）、System.Runtime.CompilerServices.Unsafe（MIT）。完整声明随包放在 `licenses/`。 |
+| 界面材质 | 两套主题改编自 NEI 的本地材质，经过裁切、重排和调色。[Modernity-GTNH-UI 亮色](resourcepacks/default/assets/inventoryrulesorter/notice.txt)的许可正文为 CC BY-NC-SA 4.0，徽章指向 3.0；[Modernity-GTNH-Dark-UI 暗色](resourcepacks/modernity_dark/assets/inventoryrulesorter/notice.txt)和 Applied Energistics 2 控件贴图为 CC BY-NC-SA 3.0。 |
+| 容器整理图标 | [亮色](resourcepacks/default/assets/inventorycontainersorter/notice.txt)和[暗色](resourcepacks/modernity_dark/assets/inventorycontainersorter/notice.txt)备用图标由本项目自绘，未随包分发 Inventory Bogo Sorter 的图标或 JAR。 |
+| 外部依赖与预览 | BepInEx 5 和 HarmonyX 采用 MIT，CUCoreLib 采用 LGPL v3，均不随包提供。改编自 NEI 的预览代码采用 LGPL-3.0-or-later，不含在标准 Release 中。 |
 
-从 **0.8.0** 的原装视觉单规则配置升级时，安装器会在视觉规则前恢复材料配方分组。自定义规则、次序和空规则目录会保留。未改的旧版视觉评分脚本按内容识别并就地更新，玩家编辑过的脚本会保留。[安装脚本](<scripts/Install.ps1>)
+分享第三方材质时须署名、保留来源和修改说明，仅限非商业使用，改编作品按相同方式共享。分发混合图集前请核对[原始许可链接及修改说明](docs/zh_cn/THIRD_PARTY_NOTICES.md#界面材质)。[完整第三方清单](docs/zh_cn/THIRD_PARTY_NOTICES.md)
 
-从 **0.6.0 或更早版本**升级时，完整的旧出厂配置、仅含旧出厂 ID 规则的配置会换成当前默认规则。若只在旧出厂项之外启用了一条视觉规则，则保留这条视觉规则和它的自定义权重。含其他自定义规则的混合配置会清理原装 ID 排序项，并保留其余规则的次序。
+## Guide and installation
 
-启动时从 `rules/` 读取启用的规则，旧版已启用的 JSON 规则仍可加载。打开 **Sort → 规则优先级 → + 添加规则** 可选择 `rule-candidates/` 中的候选，这个目录中的自定义 JSON 也遵循上述候选范围。修改启动规则后重启游戏，修改候选规则后重新打开设置页。设置页保存时按优先级重写启动规则文件，并把上一组文件放到同级的 `rules.bak/`。[启动规则](<rules/>) · [候选规则](<rule-candidates/>)
+### Install or upgrade
 
-已有方案可在 **+ 添加规则** 中选择 **视觉同类相邻（JS）**，调整优先级后点 **保存更改**。要调整组内权重，编辑启用规则的 `scriptFile` 所指向的脚本。[默认评分脚本](<rules/scripts/visual-similarity.js>) · [启用步骤与算法说明](<docs/VISUAL-SIMILARITY.md>)
+1. Close the game and install [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) and [CUCoreLib](https://github.com/jimmyking9999999/CUCoreLib).
+2. For a fresh install, extract the release ZIP and place the entire `InventoryRuleSorter` folder in the game's `BepInEx/plugins/` directory. Keep the libraries, rules, languages and material packs together.
+3. Check that `InventoryRuleSorter.dll` and `InventoryContainerSorter.dll` are directly inside `BepInEx/plugins/InventoryRuleSorter/`, then start the game. If **Sort** is missing from your backpack, check for an extra nested folder and look for errors in `BepInEx/LogOutput.log`.
 
-## 给其他 Mod 的接口
+**Do not extract over an existing installation.** Back up the plugin folder and its two `.cfg` files from `BepInEx/config/` outside the plugins directory. Migrate your rules with the [installer from the source repository](docs/en/README.md#build-and-install-from-source). It is not included in the player ZIP. [Rollback and removal](docs/en/README.md#install-or-upgrade)
 
-其他 Mod 可用 `DynamicTagCondition.FromJavaScript(source)` 将具名 `matches` 函数编译为分组条件。已有 Mod 仍可在内存中调用 `RuleGraphV1` 构造规则，排序由 `InventorySortApi` 执行。[JavaScript 规则](<docs/DYNAMIC-TAGS.md>) · [V1 API 兼容说明](<docs/GRAPH-API.md>)
+### Sort a container
 
-引用 `InventoryRuleSorter.dll`，并为调用方声明 BepInEx 依赖 `casualtiesunknown.inventoryrulesorter`。调用游戏适配层时使用 Unity 主线程，等待游戏物品表初始化。排序引擎本身只消费调用方提供的元数据，可用于任意列表。
+1. Open a container and click the **sort icon** beside its slots. By default, items are separated by source mod, then grouped within each source by type, such as equipment, tools and containers.
+2. In your backpack, select **Sort → Rule priority**. Rules run from top to bottom, each breaking ties left by earlier rules. To group similar items across mods, move **Default sorting** above **Source mod**.
+3. Click **Save changes** and sort the container again. To bind a shortcut, select **Sort → Container → Sort key** and press a key. No key is bound by default.
 
-```csharp
-using InventoryRuleSorter;
+Sorting does not move items or write the order to your save. Other players do not need the mod. New items appear at the end until you sort again.
 
-IReadOnlyList<global::Item> ordered = GameItemCatalog.Sort(myItems);
-var catalog = InventorySortApi.Sort(GameItemCatalog.GetItems());
-var active = InventorySortApi.CurrentProfile;
+[Custom tags and rules](docs/en/README.md#edit-tags-and-rules-in-your-backpack) · [Rule syntax](docs/en/SYNTAX.md) · [Advanced settings and development](docs/en/README.md) · [Changelog](docs/en/CHANGELOG.md)
 
-// 在指定列表上采用自己的规则。
-var local = new SortProfile(new[] {
-    new SortRule(RuleKind.Category, orderedValues: new[] { "medical", "tool" }),
-    new SortRule(RuleKind.Name),
-});
-var customOrder = InventorySortApi.Sort(myRows, row => row.SortMetadata, local);
+## Third-party notices and asset credits
 
-// 从自己 Mod 的目录读取规则，只应用到这次排序。
-var imported = InventorySortApi.LoadRuleDirectory(myRulesDirectory);
-var orderedRows = InventorySortApi.Sort(myRows, row => row.SortMetadata, imported);
+This project's original code, rule scripts and documentation are licensed under the [GNU Lesser General Public License, version 3 only](LICENSE) (`LGPL-3.0-only`). When distributing the plugins, retain the copyright and license notices and provide the corresponding source as required by the license. **Assets and third-party components retain their own licenses. The LGPL does not cover the entire ZIP.**
 
-// 或者读取单条规则并自行组合。
-var categoryRule = InventorySortApi.LoadRuleFile(myRulePath);
-var singleRuleProfile = new SortProfile(new[] { categoryRule });
-```
+| Component or asset | Source and terms |
+| --- | --- |
+| Bundled libraries | Jint (BSD-2-Clause), Acornima (BSD-3-Clause) and System.Runtime.CompilerServices.Unsafe (MIT). Full notices are in `licenses/` in the ZIP. |
+| UI textures | Both themes adapt local NEI textures by cropping, rearranging and recoloring them. The [Modernity-GTNH-UI light theme](resourcepacks/default/assets/inventoryrulesorter/notice.txt) license text specifies CC BY-NC-SA 4.0, but its badge links to 3.0. [Modernity-GTNH-Dark-UI](resourcepacks/modernity_dark/assets/inventoryrulesorter/notice.txt) and Applied Energistics 2 control textures use CC BY-NC-SA 3.0. |
+| Container sort icon | The [light](resourcepacks/default/assets/inventorycontainersorter/notice.txt) and [dark](resourcepacks/modernity_dark/assets/inventorycontainersorter/notice.txt) fallback icons were drawn for this project. Neither the Inventory Bogo Sorter JAR nor its icons are bundled. |
+| External dependencies and preview | BepInEx 5 and HarmonyX (MIT) and CUCoreLib (LGPL v3) are installed separately. The standard Release excludes the preview code adapted from NEI (LGPL-3.0-or-later). |
 
-`LoadRuleFile` 读取单个 JSON。`LoadRuleDirectory` 按文件名加载指定目录的规则。两者只读取文件，调用方可将结果用于自己的排序。`GameItemCatalog.TryGetItem` 可按 ID 查定义，`Describe` 可读取游戏内实例的当前耐久。`SetCurrentProfile` 更新本次进程的共享规则。背包设置页负责将玩家配置写到磁盘。排序返回新列表并保留平局项的输入顺序。
+When sharing third-party textures, give credit, retain sources and modification notes, use them only for noncommercial purposes and share adaptations on the same terms. Check the [original licenses and changes](docs/en/THIRD_PARTY_NOTICES.md#ui-textures) before distributing the combined atlas. [Full third-party notices](docs/en/THIRD_PARTY_NOTICES.md)
 
-## 原版分类参考
+## 鸣谢 / Credits
 
-扫描结果、可切割/可捶打物品、制作性质和运行时组件见[原版分类扫描](<docs/VANILLA-CLASSIFICATION.md>)。
+特别感谢 **ModJam3**、**Inventory Bogo Sorter**、**Modernity-GTNH**、**CUCoreLib** 和 **Together**。也感谢 NEI、Applied Energistics 2、BepInEx、HarmonyX 和各运行库的贡献者。
 
-## 规则移植
-
-本项目参考本地 InventoryBogoSorter 的优先级序列、反转和稳定比较机制。名称、ID、来源、耐久和数量分别有对应规则。类别和装备位置使用游戏自带的 `category`、`wearSlotId`。来源取自 CUCoreLib 的物品归属和 BepInEx 的显示名，并留出稳定来源 ID 供跨语言配置。缺少的元数据按规则的缺失值处理。Minecraft 特有的矿辞和 NBT 无对应游戏数据。数量适用于调用方提供的堆栈或分组元数据。
+Special thanks to **ModJam3**, **Inventory Bogo Sorter**, **Modernity-GTNH**, **CUCoreLib** and **Together**, and to everyone who contributed to NEI, Applied Energistics 2, BepInEx, HarmonyX and the runtime libraries.
