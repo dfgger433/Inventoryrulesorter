@@ -1,6 +1,8 @@
 # 第三方许可与素材来源
 
-适用于 Inventory Rule Sorter 与 Inventory Container Sorter 0.1.0 的标准 Release 包。本文的包内路径均相对 `InventoryRuleSorter/`。项目原创代码、规则脚本和文档采用 [MIT](<../LICENSE>)。分发这些内容时保留版权及许可声明。下列第三方作品按各自条款使用，**不能把整个 ZIP 标为 MIT 或据此进行商业分发**。
+[文档首页](README.md) · [English](../en/THIRD_PARTY_NOTICES.md)
+
+适用于 Inventory Rule Sorter 与 Inventory Container Sorter 0.1.0 的标准 Release 包。本文的包内路径均相对 `InventoryRuleSorter/`。项目原创代码、规则脚本和文档采用 [MIT](<../../LICENSE>)。分发这些内容时保留版权及许可声明。下列第三方作品按各自条款使用，**不能把整个 ZIP 标为 MIT 或据此进行商业分发**。
 
 ## 随包运行库
 
@@ -18,13 +20,13 @@
 
 | 来源与署名 | 使用位置及许可依据 |
 | --- | --- |
-| Modernity-GTNH-UI 贡献者 | [亮色面板、按钮及滚动条](<../resourcepacks/default/assets/inventoryrulesorter/notice.txt>)。提交 `10b9e676` 的 [LICENSE.txt](https://github.com/ModernityGTNH/Modernity-GTNH-UI/blob/10b9e676c2cb45ac5cee2c1df3285bf085ad53f6/LICENSE.txt) 为 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode)，[同提交的 README 徽章](https://github.com/ModernityGTNH/Modernity-GTNH-UI/blob/10b9e676c2cb45ac5cee2c1df3285bf085ad53f6/README.md#licensing) 链接到 3.0。 |
-| [Modernity-GTNH-Dark-UI](https://github.com/ModernityGTNH/Modernity-GTNH-Dark-UI#licensing) 贡献者 | [暗色控件及调色说明](<../resourcepacks/modernity_dark/assets/inventoryrulesorter/notice.txt>)。上游 README 标示 [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode)。 |
+| Modernity-GTNH-UI 贡献者 | [亮色面板、按钮及滚动条](<../../resourcepacks/default/assets/inventoryrulesorter/notice.txt>)。提交 `10b9e676` 的 [LICENSE.txt](https://github.com/ModernityGTNH/Modernity-GTNH-UI/blob/10b9e676c2cb45ac5cee2c1df3285bf085ad53f6/LICENSE.txt) 为 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode)，[同提交的 README 徽章](https://github.com/ModernityGTNH/Modernity-GTNH-UI/blob/10b9e676c2cb45ac5cee2c1df3285bf085ad53f6/README.md#licensing) 链接到 3.0。 |
+| [Modernity-GTNH-Dark-UI](https://github.com/ModernityGTNH/Modernity-GTNH-Dark-UI#licensing) 贡献者 | [暗色控件及调色说明](<../../resourcepacks/modernity_dark/assets/inventoryrulesorter/notice.txt>)。上游 README 标示 [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode)。 |
 | [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/f0ee8bf4bf35431b9f43788401aa609ca2adbcef/README.md) · © 2020 Ridanisaurus Rid、© 2013–2020 AlgorithmX2 et al. | 开关、输入框等 GUI 贴图及其适配，按贴图与模型条款 [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode)，不是 AE2 的代码许可。 |
 
 亮色 `controls.png` 同时包含 Modernity 和 AE2 图案。上表按来源分别列明原协议，不对整张图集另行授权。Modernity 亮色素材的许可正文与徽章标注不一致，分发混合图集时请核对上游条款。
 
-独立的容器整理图标是项目自绘的备用图，不是 Inventory Bogo Sorter 的图案。见[亮色图标](<../resourcepacks/default/assets/inventorycontainersorter/notice.txt>)、[暗色图标](<../resourcepacks/modernity_dark/assets/inventorycontainersorter/notice.txt>)及包内 `licenses/Modernity-GTNH-Sorting.txt`。Inventory Bogo Sorter 提供排序思路参考；可选的 `BogoSorterJar` 只从玩家本机读取图标，不随包提供该 JAR 或其图标。
+独立的容器整理图标是项目自绘的备用图，不是 Inventory Bogo Sorter 的图案。见[亮色图标](<../../resourcepacks/default/assets/inventorycontainersorter/notice.txt>)、[暗色图标](<../../resourcepacks/modernity_dark/assets/inventorycontainersorter/notice.txt>)及包内 `licenses/Modernity-GTNH-Sorting.txt`。Inventory Bogo Sorter 提供排序思路参考；可选的 `BogoSorterJar` 只从玩家本机读取图标，不随包提供该 JAR 或其图标。
 
 ## 外部依赖与可选代码
 
