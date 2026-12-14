@@ -15,6 +15,28 @@ public class VanillaVisualGroupTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
+    public void VanillaPurposeGroupsFollowTheSameOrderInSortingAndOutlines(bool descending)
+    {
+        var rule = Visual.WithDirection(descending);
+        var profile = new SortProfile([rule]);
+        string[] expected = [
+            "box", "pouch", "canteen", "saline", "pistol", "smallmagazine", "casing",
+            "soup", "bread", "chips", "burger", "banana", "animalflesh", "venomgland", "roselight",
+            "digestioncrystalshard", "bandage", "tourniquet", "disinfectant", "splint", "aed",
+            "syringe", "painkillers", "firestarter", "lightbulb", "geigercounter", "watch", "filterstraw",
+            "sleepingbag", "blueprint", "aichip", "nopopcorn", "present", "smallbattery"
+        ];
+        var input = expected.Reverse().Select(id => new ItemInfo(id, id, null, true, null, null));
+        var sorted = RuleSorter.Sort(input, profile);
+
+        CollectionAssert.AreEqual(expected, sorted.Select(item => item.Id).ToArray());
+        for (int i = 0; i < expected.Length; i++)
+            StringAssert.StartsWith(OutlinePage.Value(sorted[i], rule, profile), $"vanilla:{i + 1:D2}:", expected[i]);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void MaterialsStayTogetherAfterPurposeGroupsAndBeforeUngroupedItems(bool descending)
     {
         var rule = Visual.WithDirection(descending);
@@ -33,7 +55,7 @@ public class VanillaVisualGroupTests
         ItemInfo[] input = [unknown, torn, family, tool, bag, material, equipment, bandage];
         var sorted = RuleSorter.Sort(input, profile);
         CollectionAssert.AreEqual(new[] { "equipment:belt", "tool:none", "vanilla:02:bags",
-            "vanilla:13:dressings", "vanilla:13:dressings", "material:group:grain", "material", "other" },
+            "vanilla:17:dressings", "vanilla:17:dressings", "material:group:grain", "material", "other" },
             sorted.Select(item => OutlinePage.Value(item, rule, profile)).ToArray());
     }
 
@@ -63,12 +85,12 @@ public class VanillaVisualGroupTests
         var rebuilder = Make(true);
         var box = new ItemInfo("medkit", null, null, true, "container", null).WithContainerInfo(true, 10, false, null);
         Assert.IsFalse(profile.HasCustomTag(rebuilder, BuiltInTags.Tool));
-        Assert.AreEqual("vanilla:18:emergency", OutlinePage.Value(rebuilder, rule, profile));
+        Assert.AreEqual("vanilla:21:emergency", OutlinePage.Value(rebuilder, rule, profile));
         Assert.AreEqual("other", OutlinePage.Value(rebuilder, storage, profile));
         CollectionAssert.AreEqual(new[] { box, rebuilder }, RuleSorter.Sort([rebuilder, box], new SortProfile([storage])).ToArray());
 
         ItemInfo Tagged(bool vanilla) => new ItemInfo("MiniFleshRebuilder", null, null, vanilla, "utility", null, tags: ["tool"]);
-        Assert.AreEqual("vanilla:18:emergency", OutlinePage.Value(Tagged(true), rule, profile));
+        Assert.AreEqual("vanilla:21:emergency", OutlinePage.Value(Tagged(true), rule, profile));
         Assert.AreEqual("tool:none", OutlinePage.Value(Tagged(false), rule, profile));
         Assert.AreEqual("container", OutlinePage.Value(Make(false), rule, profile));
     }
@@ -87,10 +109,10 @@ public class VanillaVisualGroupTests
         var canteen = Make("canteen").WithContainerInfo(false, null, true, 500);
         var addon = Make("bowlofcereal", vanilla: false).WithRuntimeState(liquidCapacity: 500);
 
-        Assert.AreEqual("vanilla:05:grains", OutlinePage.Value(cereal, rule, profile));
+        Assert.AreEqual("vanilla:09:grains", OutlinePage.Value(cereal, rule, profile));
         foreach (var item in new[] { bowl, live, catalog })
         {
-            Assert.AreEqual("vanilla:05:grains", OutlinePage.Value(item, rule, profile));
+            Assert.AreEqual("vanilla:09:grains", OutlinePage.Value(item, rule, profile));
             Assert.AreEqual("other", OutlinePage.Value(item, liquid, profile));
             Assert.AreEqual(500d, item.LiquidCapacity);
         }
@@ -101,11 +123,11 @@ public class VanillaVisualGroupTests
     }
 
     [TestMethod]
-    [DataRow("sleepingpills", "drug", "vanilla:20:medication")]
-    [DataRow("morphine", "drug", "vanilla:19:injectors")]
-    [DataRow("paincream", "medical", "vanilla:14:wound-care")]
-    [DataRow("braingrow", "medical", "vanilla:20:medication")]
-    [DataRow("syringe", "custom", "vanilla:19:injectors")]
+    [DataRow("sleepingpills", "drug", "vanilla:23:medication")]
+    [DataRow("morphine", "drug", "vanilla:22:injectors")]
+    [DataRow("paincream", "medical", "vanilla:18:wound-care")]
+    [DataRow("braingrow", "medical", "vanilla:23:medication")]
+    [DataRow("syringe", "custom", "vanilla:22:injectors")]
     public void MedicinesKeepTheirPurposesAndLiquidData(string id, string category, string expected)
     {
         var rule = Visual;
