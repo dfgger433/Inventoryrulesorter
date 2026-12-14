@@ -1,5 +1,23 @@
+# Build and release output
 bin/
 obj/
-.vs/
-*.user
 dist/
+
+# Test results and coverage
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Local IDE and OS files
+.vs/
+.idea/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
+
+# Local settings and logs
+.env
+.env.local
+*.log
