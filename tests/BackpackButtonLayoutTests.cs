@@ -7,6 +7,25 @@ namespace InventoryRuleSorter.Tests;
 [TestClass]
 public sealed class BackpackButtonLayoutTests
 {
+    /// <summary>UIT masks the active radial on open, then restores its original group on close.</summary>
+    [TestMethod]
+    public void TerminalMaskHidesTheToolbarUntilTheBackpackIsRestored()
+    {
+        Assert.IsFalse(BackpackButtonLayout.BlocksToolbar(1f, true, true));
+        Assert.IsTrue(BackpackButtonLayout.BlocksToolbar(0f, false, false));
+        Assert.IsFalse(BackpackButtonLayout.BlocksToolbar(1f, true, true));
+    }
+
+    /// <summary>A visible but disabled backpack must not intercept clicks either.</summary>
+    [TestMethod]
+    public void OtherMenusCanBlockTheToolbarWithoutChangingRadialOpen()
+    {
+        Assert.IsTrue(BackpackButtonLayout.BlocksToolbar(0f, true, true));
+        Assert.IsTrue(BackpackButtonLayout.BlocksToolbar(1f, false, true));
+        Assert.IsTrue(BackpackButtonLayout.BlocksToolbar(1f, true, false));
+        Assert.IsFalse(BackpackButtonLayout.BlocksToolbar(.5f, true, true));
+    }
+
     [TestMethod]
     public void UsesTheRightToolbarWhenThereIsRoom()
     {

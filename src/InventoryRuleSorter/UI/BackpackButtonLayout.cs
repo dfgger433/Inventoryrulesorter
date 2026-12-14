@@ -6,6 +6,9 @@ namespace InventoryRuleSorter;
 
 internal static class BackpackButtonLayout
 {
+    internal static bool BlocksToolbar(float alpha, bool interactable, bool blocksRaycasts) =>
+        alpha <= 0f || !interactable || !blocksRaycasts;
+
     internal static Rect FindSlot(Rect weight, float toolbarRight, int screenWidth, int screenHeight,
         IReadOnlyList<Rect> occupied)
     {
