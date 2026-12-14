@@ -18,7 +18,7 @@ $package = Join-Path $dist $Configuration 'InventoryRuleSorter'
 $staging = Join-Path $dist ('.staging-' + [guid]::NewGuid().ToString('N'))
 $previous = Join-Path $staging 'previous'
 $output = Join-Path $staging 'InventoryRuleSorter'
-$project = Join-Path $root 'src/InventoryRuleSorter/InventoryRuleSorter.csproj'
+$project = Join-Path $root 'src/InventoryContainerSorter/InventoryContainerSorter.csproj'
 $tests = Join-Path $root 'tests/InventoryRuleSorter.Tests.csproj'
 
 try {
@@ -28,31 +28,57 @@ try {
     $previousApiAssembly = $env:INVENTORYRULESORTER_API_ASSEMBLY
     try {
         $env:INVENTORYRULESORTER_API_ASSEMBLY = Join-Path $output 'InventoryRuleSorter.dll'
-        & dotnet test $tests -c $Configuration "-p:GameRoot=$GameRoot" --nologo
+        # An old test bin directory may still contain removed content files.
+        & dotnet test $tests -c $Configuration --artifacts-path (Join-Path $staging 'test-artifacts') "-p:GameRoot=$GameRoot" --nologo
         if ($LASTEXITCODE) { throw "Tests failed with exit code $LASTEXITCODE." }
     } finally {
         $env:INVENTORYRULESORTER_API_ASSEMBLY = $previousApiAssembly
     }
 
-    $required = @('InventoryRuleSorter.dll', 'README.md', 'docs/MATERIAL-PACK-STRUCTURE.md', 'docs/RULE-JSON.md', 'docs/inventory-rule.schema.json', 'docs/VANILLA-CLASSIFICATION.md',
-        'docs/DYNAMIC-TAGS.md', 'docs/GRAPH-API.md', 'Jint.dll', 'licenses/Jint.txt', 'Acornima.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'licenses/Acornima.txt', 'licenses/System.Runtime.CompilerServices.Unsafe.txt',
-        'docs/MATERIAL-RECIPE.md', 'docs/VISUAL-SIMILARITY.md', 'rules/0000-material-recipe.json', 'rules/0001.json', 'rules/scripts/visual-similarity.js',
-        'rule-candidates/material-recipe.json', 'rule-candidates/visual-similarity.json', 'rule-candidates/scripts/visual-similarity.js')
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'rule-candidates') -Recurse -File -Include '*.json', '*.js') {
-        $relative = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
-        $required += $relative
+    $required = @('InventoryRuleSorter.dll', 'README.md', 'docs/inventory-rule.schema.json',
+        'Jint.dll', 'licenses/Jint.txt', 'Acornima.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'licenses/Acornima.txt', 'licenses/System.Runtime.CompilerServices.Unsafe.txt',
+        'LICENSE', 'licenses/LGPL-3.0.txt', 'licenses/GPL-3.0.txt')
+    foreach ($page in 'README', 'SYNTAX', 'RULE-JSON', 'DYNAMIC-TAGS', 'GRAPH-API', 'MATERIAL-PACK-STRUCTURE',
+        'MATERIAL-RECIPE', 'VISUAL-SIMILARITY', 'VANILLA-CLASSIFICATION', 'VANILLA-GROUPS', 'THIRD_PARTY_NOTICES', 'CHANGELOG') {
+        $required += "docs/en/$page.md", "docs/zh_cn/$page.md"
     }
+    # Never publish a stale or accidentally added rule alongside the shipped presets.
+    $ruleFiles = @('rules/mod-name.json', 'rules/visual-similarity.json',
+        'rules/custom-names.json', 'rules/scripts/custom-names.json', 'rules/enabled.json',
+        'rules/item-id.json', 'rules/id-cluster.json', 'rules/id-similarity.json')
+    foreach ($tag in 'material', 'tool', 'equipment', 'container', 'liquid-container', 'fallback', 'vanilla', 'other', 'visual-similarity') {
+        $ruleFiles += "rules/tags/defaults/$tag.json", "rules/scripts/$tag.js"
+    }
+    if (Test-Path -LiteralPath (Join-Path $output 'scripts')) { throw 'Root scripts/ is reserved for repository tooling.' }
+    foreach ($directory in 'rule-candidates', 'default-tags') {
+        if (Test-Path -LiteralPath (Join-Path $output $directory)) { throw "Unexpected legacy directory: $directory" }
+    }
+    foreach ($path in [IO.Directory]::EnumerateFiles((Join-Path $output 'rules'), '*', [IO.SearchOption]::AllDirectories)) {
+        $relative = [IO.Path]::GetRelativePath($output, $path).Replace('\', '/')
+        if ($relative -cnotin $ruleFiles) { throw "Unexpected packaged rule file: $relative" }
+    }
+    $required += $ruleFiles
+    foreach ($language in 'en_us', 'zh_cn') {
+        $required += "Lang/$language.json", "Lang/tags/$language.json", "Lang/rules/$language.json"
+    }
+    $required += 'InventoryContainerSorter.dll', 'licenses/Modernity-GTNH-Sorting.txt'
     foreach ($pack in 'default', 'modernity_dark') {
         $required += "resourcepacks/$pack/pack.json"
-        $required += "resourcepacks/$pack/assets/inventoryrulesorter/textures/gui/editor/controls.png"
+        $assets = "resourcepacks/$pack/assets"
+        $required += "$assets/inventoryrulesorter/notice.txt", "$assets/inventorycontainersorter/notice.txt"
+        $required += "$assets/inventoryrulesorter/screens/editors/rule_editor.json"
+        $required += "$assets/inventoryrulesorter/textures/gui/editor/controls.png"
+        $required += "$assets/inventoryrulesorter/textures/gui/editor/scrollbar.png"
+        $required += "$assets/inventorycontainersorter/screens/containers/container.json"
+        $required += "$assets/inventorycontainersorter/textures/gui/container/upgrade_sorting.png"
     }
     foreach ($file in $required) {
         if (!(Test-Path -LiteralPath (Join-Path $output $file) -PathType Leaf)) {
             throw "Missing package file: $file"
         }
     }
-    foreach ($extension in 'pdb', 'deps.json') {
-        $sidecar = [IO.Path]::GetFullPath((Join-Path $output "InventoryRuleSorter.$extension"))
+    foreach ($file in 'InventoryRuleSorter.pdb', 'InventoryRuleSorter.deps.json', 'InventoryContainerSorter.pdb', 'InventoryContainerSorter.deps.json') {
+        $sidecar = [IO.Path]::GetFullPath((Join-Path $output $file))
         if ((Split-Path -Parent $sidecar) -eq $output -and (Test-Path -LiteralPath $sidecar -PathType Leaf)) {
             Remove-Item -LiteralPath $sidecar
         }
