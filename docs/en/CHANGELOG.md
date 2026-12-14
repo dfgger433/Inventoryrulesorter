@@ -7,6 +7,7 @@
 ## 0.1.0 (release)
 
 - The main plugin and the container plugin now share release version 0.1.0. Install them as a pair. Do not mix them with early development builds that have the same version number.
+- The project's original code, rule scripts and documentation changed from MIT to the [GNU Lesser General Public License, version 3 only](../../LICENSE) (`LGPL-3.0-only`).
 - Third-party textures retain their [original licenses](<THIRD_PARTY_NOTICES.md#ui-textures>), credits and modification notes. The textures and sorting behavior have not changed.
 
 ## Development history
